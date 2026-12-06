@@ -10,6 +10,12 @@ import math
 WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Fan', 'Bed', 'Chair', 'Glasses', 'Candle', 'Gift', 'Crown', 'Balloon', 'Bat', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
 assert all(len(x)==50 for x in WORDS.values())
 players={}; game=None
+night={'matches':[],'names':{}}
+NIGHT_GAMES={'draw':'Draw & Guess','ludo':'Ludo','archery':'Archery','pool':'Pool','carrom':'Carrom'}
+STAKES=['Main sabka beta hoon','Certified Jaldi Finisher','Bahana Specialist','Full Power, Zero Result']
+TIE_LINES=['BKL tum gareeb hi maroge, ek game khel lo chupchaap!','Itni diversity votes mein, game kab kheloge mere laalo?','Vote bhi tie? Izzat ka postmortem toh pehle hi ho gaya.','Ek game choose kar lo bhai, viva nahi chal raha.']
+TITLES=['','Certified Jaldi Finisher','Touch Karke Bhaagne Wala','Niyat Ka Doctor','Bahana Specialist','Goti Control Expert','Full Power, Zero Result','Raat Ka Raja']
+ENTRY_LINES=['{name} andar aa gaya. Apna-apna sambhal lo.','{name} aa gaya. Izzat apni-apni zimmedari pe.','{name} ki entry ho gayi. Ab sharafat ki chhutti.','{name} aa gaya. Group ki badnaami aur badh gayi.']
 COLORS=['#17212f','#f04770','#ff9b42','#f5c542','#36b78b','#4787eb','#9263d6','#ffffff']
 
 def clean(s): return ' '.join(str(s).split())
@@ -19,16 +25,86 @@ async def send(p,d):
  except (ConnectionError,RuntimeError): pass
 async def broadcast(d): await asyncio.gather(*(send(p,d) for p in list(players.values())),return_exceptions=True)
 def player_state(pid):
- p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name']} for i,q in players.items()],'game':None}
+ p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name'],'title':q.get('penalty_title') or q.get('title','')} for i,q in players.items()],'game':None,'night_matches':len(night['matches'])}
  if not game:return result
  if game.get('kind') in ('ludo','archery','pool','carrom'):
-  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);return result
+  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);result['game']['vote']=game.get('vote');result['game']['challenge']=game.get('challenge');result['game']['next_challenge']=game.get('next_challenge');return result
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
- result['game']={'host':g['host'],'phase':g['phase'],'rounds':g['rounds'],'round':g.get('round',0),'members':[{'id':i,'name':x['name'],'score':x['score'],'connected':i in players,'guessed':i in g['guessed']} for i,x in g['members'].items()],'drawer':g.get('drawer'),'deadline':g.get('deadline'),'options':g['options'] if drawer and g['phase']=='choosing' else [],'word':g['word'] if drawer and g['phase']=='drawing' else '', 'hint':hint,'used':len(g['used']),'strokes':g['strokes'] if g['phase']=='drawing' else [],'active':active,'end_reason':g.get('end_reason',''),'chat':g.get('chat',[])}
+ result['game']={'host':g['host'],'phase':g['phase'],'rounds':g['rounds'],'round':g.get('round',0),'members':[{'id':i,'name':x['name'],'score':x['score'],'connected':i in players,'guessed':i in g['guessed']} for i,x in g['members'].items()],'drawer':g.get('drawer'),'deadline':g.get('deadline'),'options':g['options'] if drawer and g['phase']=='choosing' else [],'word':g['word'] if drawer and g['phase']=='drawing' else '', 'hint':hint,'used':len(g['used']),'strokes':g['strokes'] if g['phase']=='drawing' else [],'active':active,'end_reason':g.get('end_reason',''),'chat':g.get('chat',[]),'vote':g.get('vote'),'challenge':g.get('challenge'),'next_challenge':g.get('next_challenge')}
  return result
-async def update(): await asyncio.gather(*(send(p,player_state(i)) for i,p in list(players.items())),return_exceptions=True)
+def record_match(g):
+ if not g or g.get('_night_recorded') or g.get('phase')!='finished':return
+ g['_night_recorded']=True;kind=g.get('kind','draw');members=g['members']
+ if kind=='draw':
+  if g.get('end_reason')!='complete' or not members:return
+  best=max(p.get('score',0) for p in members.values());winners=[i for i,p in members.items() if p.get('score',0)==best]
+ elif kind=='ludo':winners=[g['winner']] if g.get('winner') else []
+ else:winners=g.get('winner',[])
+ if not winners:return
+ ids=list(members)
+ for i,p in members.items():night['names'][i]=p['name']
+ challenge=g.get('challenge');result=''
+ if challenge and challenge.get('status')=='accepted':
+  a,b=challenge['from'],challenge['to'];winner=None
+  if a in members and b in members:
+   if (a in winners)!=(b in winners):winner=a if a in winners else b
+   elif kind!='ludo':
+    x,y=members[a].get('score',0),members[b].get('score',0)
+    if x!=y:winner=a if x>y else b
+   else:
+    x=sum(max(0,t+1) for t in members[a]['tokens']);y=sum(max(0,t+1) for t in members[b]['tokens'])
+    if x!=y:winner=a if x>y else b
+   if winner:
+    loser=b if winner==a else a;result=members[loser]['name']+' ne challenge haara: '+challenge['stake']
+    if loser in players:players[loser]['penalty_title']=challenge['stake']
+   else:result='Challenge draw — dono ki izzat bach gayi.'
+  else:result='Challenge cancel: ek player nikal gaya.'
+  challenge['result']=result;challenge['status']='settled'
+ night['matches'].append({'game':NIGHT_GAMES.get(kind,kind),'members':ids,'winners':list(winners),'challenge':result})
+
+def night_summary():
+ scores={i:{'name':name,'played':0,'wins':0,'ties':0,'losses':0} for i,name in night['names'].items()}
+ for m in night['matches']:
+  for i in m['members']:
+   if i not in scores:continue
+   p=scores[i];p['played']+=1
+   if i in m['winners']:
+    if len(m['winners'])>1:p['ties']+=1
+    else:p['wins']+=1
+   else:p['losses']+=1
+ return {'scores':sorted([v for v in scores.values() if v['played']],key=lambda v:(-v['wins'],-v['ties'],v['name'].casefold())),'matches':len(night['matches']),'recent':night['matches'][-8:]}
+
+async def update():
+ record_match(game)
+ await asyncio.gather(*(send(p,player_state(i)) for i,p in list(players.items())),return_exceptions=True)
+
+async def maybe_vote(g):
+ global game
+ if game is not g or g.get('phase')!='finished' or not g.get('vote'):return
+ v=g['vote'];eligible=[i for i in g['members'] if i in players]
+ v['order']=[i for i in v['order'] if i in eligible];v['votes']={i:choice for i,choice in v['votes'].items() if i in eligible}
+ if len(eligible)<2:v['message']='Kam se kam 2 players chahiye.';return
+ if any(i not in v['votes'] for i in eligible):v['message']='Sabke votes ka intezaar hai...';return
+ counts={k:sum(choice==k for choice in v['votes'].values()) for k in NIGHT_GAMES};best=max(counts.values());winners=[k for k,n in counts.items() if n==best]
+ if len(winners)!=1:
+  v['message']=TIE_LINES[v.get('tie_count',0)%len(TIE_LINES)];v['tie_count']=v.get('tie_count',0)+1;return
+ kind=winners[0];host=v['order'][0];record_match(g)
+ # Clear the previous session-only challenge title when the next match starts.
+ for p in players.values():p.pop('penalty_title',None)
+ if kind=='draw':
+  new={'host':host,'phase':'lobby','rounds':2,'members':{host:{'name':players[host]['name'],'score':0}},'queue':[],'drawer':None,'deadline':None,'word':'','options':[],'guessed':set(),'used':set(),'strokes':[],'round':0,'generation':0}
+  for i in eligible:
+   if i!=host:new['members'][i]={'name':players[i]['name'],'score':0}
+  new['queue']=[(r,i) for r in range(1,3) for i in new['members']];new['challenge']=g.get('next_challenge') if (g.get('next_challenge') or {}).get('status')=='accepted' else None;game=new;await begin_turn();return
+ engine={'pool':pool,'carrom':carrom,'ludo':ludo,'archery':archery}[kind];new=engine.create(host,players[host]['name'])
+ for i in eligible:
+  if i!=host:engine.add(new,i,players[i]['name'])
+ new['challenge']=g.get('next_challenge') if (g.get('next_challenge') or {}).get('status')=='accepted' else None
+ if not engine.start(new,players):return
+ game=new
+
 async def event(text,kind='info'):await broadcast({'type':'event','text':text,'kind':kind})
 async def append_game_chat(g,pid,text):
  chat=g.setdefault('chat',[]);chat.append({'id':g.get('chat_seq',0)+1,'name':players[pid]['name'],'text':text});g['chat_seq']=chat[-1]['id'];del chat[:-50];await broadcast({'type':'game_chat_message','message':chat[-1]})
@@ -101,8 +177,40 @@ async def handler(req):
     name=clean(d.get('name',''))[:18]
     if not name:await ws.send_json({'type':'error','message':'Pehle apna naam likho.'});continue
     if len(players)>=4:await ws.send_json({'type':'error','message':'Adda abhi full hai. Kisi ke jaane par dobara try karna.'});continue
-    pid=secrets.token_hex(8);players[pid]={'name':name,'ws':ws};await ws.send_json({'type':'joined','id':pid});await update();continue
+    pid=secrets.token_hex(8);title=d.get('title','');players[pid]={'name':name,'title':title if title in TITLES else '', 'ws':ws};await ws.send_json({'type':'joined','id':pid});await update()
+    line=random.choice(ENTRY_LINES).format(name=name);await broadcast({'type':'entry_announcement','text':line})
+    if game and (game.get('kind') or game.get('phase')!='drawing' or norm(game.get('word','')) not in norm(line)):
+     chat=game.setdefault('chat',[]);chat.append({'id':game.get('chat_seq',0)+1,'name':'Adda','text':line});game['chat_seq']=chat[-1]['id'];del chat[:-50];await broadcast({'type':'game_chat_message','message':chat[-1]})
+    continue
+   if t=='set_title':
+    title=d.get('title','')
+    if isinstance(title,str) and title in TITLES:players[pid]['title']=title;await update()
+    continue
    g=game
+   if t=='end_night':
+    if g and g['phase']!='finished':await send(players[pid],{'type':'night_error','message':'Pehle current game khatam karo.'});continue
+    record_match(g);summary=night_summary()
+    if not summary['matches']:await send(players[pid],{'type':'night_error','message':'Pehle kam se kam ek match khel lo.'});continue
+    game=None;night['matches'].clear();night['names'].clear();await broadcast({'type':'night_summary','summary':summary});await update();continue
+   if g and g['phase']=='finished' and t=='open_vote' and pid in g['members']:
+    if not g.get('vote'):g['vote']={'votes':{},'order':[],'message':'Sabke votes ka intezaar hai...'}
+    await update();continue
+   if g and g['phase']=='finished' and t=='vote_game' and pid in g['members'] and g.get('vote'):
+    choice=d.get('game')
+    if not isinstance(choice,str) or choice not in NIGHT_GAMES:continue
+    v=g['vote'];v['votes'][pid]=choice
+    if pid not in v['order']:v['order'].append(pid)
+    await maybe_vote(g);await update();continue
+   if g and g['phase'] in ('lobby','finished') and t=='challenge_offer' and pid in g['members']:
+    target=d.get('to');stake=d.get('stake');key='challenge' if g['phase']=='lobby' else 'next_challenge'
+    if isinstance(target,str) and target in g['members'] and target!=pid and target in players and isinstance(stake,str) and stake in STAKES and not g.get(key):
+     g[key]={'from':pid,'to':target,'stake':stake,'status':'pending'}
+    await update();continue
+   if g and g['phase'] in ('lobby','finished') and t=='challenge_reply' and g.get('challenge' if g['phase']=='lobby' else 'next_challenge'):
+    key='challenge' if g['phase']=='lobby' else 'next_challenge';c=g[key]
+    if c['status']=='pending' and pid==c['to'] and d.get('accept') is True:c['status']='accepted'
+    elif (pid==c['to'] and c['status']=='pending' and d.get('accept') is False) or (pid in (c['from'],c['to']) and d.get('cancel') is True):g[key]=None
+    await update();continue
    if t=='leave_running' and g and pid in g['members'] and g['phase']!='lobby':
     kind=g.get('kind');remaining={i:p for i,p in players.items() if i!=pid};was_turn=g.get('turn')==pid;was_drawer=g.get('drawer')==pid
     if kind in ('pool','carrom','ludo') and g['phase']=='playing' and (was_turn or sum(i in remaining for i in g['members'])<2):
@@ -120,6 +228,7 @@ async def handler(req):
     elif not kind and g['phase']=='drawing':
      eligible=[i for i in g['members'] if i in players and i!=g['drawer']]
      if eligible and all(i in g['guessed'] for i in eligible):await finish_turn()
+    if game is g and g.get('phase')=='finished' and g.get('vote'):await maybe_vote(g)
     await update();continue
    if t=='game_chat' and g:
     text=clean(d.get('text',''))[:180]
@@ -135,6 +244,8 @@ async def handler(req):
     engine=pool if g['kind']=='pool' else carrom
     if t=='join_game':engine.add(g,pid,players[pid]['name'])
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if (g.get('challenge') or {}).get('status')=='pending':g['challenge']=None
+     for p in players.values():p.pop('penalty_title',None)
      if not engine.start(g,players):await send(players[pid],{'type':'error','message':'2 players chahiye.'});continue
     elif t=='carrom_place' and g['kind']=='carrom' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
      x=d.get('x')
@@ -155,6 +266,8 @@ async def handler(req):
      elif pid==g['host']:g['host']=next(iter(g['members']))
     elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
     elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('_night_recorded',None);g['challenge']=g.pop('next_challenge',None);g['challenge']=g['challenge'] if (g['challenge'] or {}).get('status')=='accepted' else None;g.pop('vote',None)
+     for p in players.values():p.pop('penalty_title',None)
      g['members']={i:{'name':players[i]['name'],'score':0} for i in g['members'] if i in players};g['phase']='lobby';g['animating']=False;g['winner']=[];g['turn']=None;g['balls']=[]
      if len(g['members'])>=2:engine.start(g,players)
     await update();continue
@@ -164,6 +277,8 @@ async def handler(req):
     if t=='join_game':archery.add(g,pid,players[pid]['name'])
     elif t=='archery_rounds' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,3,4,8):g['total_rounds']=d['value']
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if (g.get('challenge') or {}).get('status')=='pending':g['challenge']=None
+     for p in players.values():p.pop('penalty_title',None)
      if not archery.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
     elif t=='archery_shoot':
      shot=archery.shoot(g,pid,d.get('x'),d.get('y'),d.get('power'))
@@ -176,6 +291,8 @@ async def handler(req):
      elif pid==g['host']:g['host']=next(iter(g['members']))
     elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
     elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('_night_recorded',None);g['challenge']=g.pop('next_challenge',None);g['challenge']=g['challenge'] if (g['challenge'] or {}).get('status')=='accepted' else None;g.pop('vote',None)
+     for p in players.values():p.pop('penalty_title',None)
      g['members']={i:{'name':players[i]['name'],'score':0,'shots':[]} for i in g['members'] if i in players};g['phase']='lobby';g['turn']=None;g['round']=0;g['queue']=[];g['winner']=[];g['last_shot']=None;g['animating']=False;g['reason']='';g['wind']=0
      if len(g['members'])>=2:archery.start(g,players)
     await update();continue
@@ -184,6 +301,8 @@ async def handler(req):
    if g and g.get('kind')=='ludo':
     if t=='join_game':ludo.add(g,pid,players[pid]['name'])
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if (g.get('challenge') or {}).get('status')=='pending':g['challenge']=None
+     for p in players.values():p.pop('penalty_title',None)
      if not ludo.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
     elif t=='roll' and not g.get('animating'):
      if ludo.roll(g,pid,players):
@@ -201,7 +320,10 @@ async def handler(req):
      elif pid==g['host']:g['host']=next(iter(g['members']))
     elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
     elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('_night_recorded',None);g['challenge']=g.pop('next_challenge',None);g['challenge']=g['challenge'] if (g['challenge'] or {}).get('status')=='accepted' else None;g.pop('vote',None)
+     for p in players.values():p.pop('penalty_title',None)
      g['members']={i:{'name':players[i]['name'],'color':p['color'],'tokens':[-1]*4} for i,p in g['members'].items() if i in players};g['phase']='lobby';g['turn']=None;g['dice']=None;g['last_dice']=None;g['winner']=None;g['legal']=[];g['consecutive_sixes']=0;g['notice']='Join karke game shuru karo.'
+     if len(g['members'])>=2:ludo.start(g,players)
     await update();continue
    if t=='create_game' and not g:
     game={'host':pid,'phase':'lobby','rounds':2,'members':{pid:{'name':players[pid]['name'],'score':0}},'queue':[],'drawer':None,'deadline':None,'word':'','options':[],'guessed':set(),'used':set(),'strokes':[],'round':0,'generation':0};await event(players[pid]['name']+' created a game.');await update()
@@ -211,6 +333,8 @@ async def handler(req):
    elif t=='start' and g and g['phase']=='lobby' and pid==g['host']:
     connected=[i for i in g['members'] if i in players]
     if len(connected)<2:await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
+    if (g.get('challenge') or {}).get('status')=='pending':g['challenge']=None
+    for p in players.values():p.pop('penalty_title',None)
     g['used']=set();g['queue']=[(r,i) for r in range(1,g['rounds']+1) for i in connected];await begin_turn()
    elif t=='choose' and g and g['phase']=='choosing' and pid==g['drawer']:
     await choose(d.get('word'))
@@ -236,7 +360,12 @@ async def handler(req):
      await send(players[pid],{'type':'chat_error','message':'Secret word chat mein mat likho!'})
     else:await append_game_chat(g,pid,text)
    elif t=='replay' and g and g['phase']=='finished' and pid==g['host']:
-    g['members']={i:{'name':players[i]['name'],'score':0} for i in g['members'] if i in players}; g['phase']='lobby';g['end_reason']='';g['queue']=[];g['round']=0;g['used']=set();g['word']='';g['strokes']=[];g['deadline']=None;g['drawer']=None;g['generation']+=1;await update()
+    g.pop('_night_recorded',None);g['challenge']=g.pop('next_challenge',None);g['challenge']=g['challenge'] if (g['challenge'] or {}).get('status')=='accepted' else None;g.pop('vote',None)
+    for p in players.values():p.pop('penalty_title',None)
+    g['members']={i:{'name':players[i]['name'],'score':0} for i in g['members'] if i in players}; g['phase']='lobby';g['end_reason']='';g['queue']=[];g['round']=0;g['used']=set();g['word']='';g['strokes']=[];g['deadline']=None;g['drawer']=None;g['generation']+=1
+    if len(g['members'])>=2:
+     g['queue']=[(r,i) for r in range(1,g['rounds']+1) for i in g['members']];await begin_turn()
+    else:await update()
    elif t=='back' and g and g['phase']=='finished' and pid==g['host']:
     g['generation']+=1;game=None;await update()
    elif t=='leave_game' and g and g['phase']=='lobby' and pid in g['members']:
@@ -247,6 +376,10 @@ async def handler(req):
  finally:
   if pid and pid in players:
    del players[pid];g=game
+   if not players:night['matches'].clear();night['names'].clear()
+   if g and g.get('phase')=='finished' and g.get('vote'):
+    await maybe_vote(g)
+    if game is not g:await update();return ws
    if g and g.get('kind')=='archery':
     if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
     if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),next(iter(players),None))
