@@ -107,7 +107,7 @@ async def handler(req):
     elif t=='archery_shoot':
      shot=archery.shoot(g,pid,d.get('x'),d.get('y'),d.get('power'))
      if shot:
-      await broadcast({'type':'archery_shot','shot':shot});await update();await asyncio.sleep(1.4)
+      await broadcast({'type':'archery_shot','shot':shot});await update();await asyncio.sleep(1.9)
       if game is g and g['phase']=='playing':g['animating']=False;archery.advance(g,players)
     elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
      del g['members'][pid]
@@ -206,7 +206,7 @@ async def handler(req):
    await update()
  return ws
 app=web.Application();app.router.add_get('/',index);app.router.add_get('/ws',handler)
-for asset in ('manifest.webmanifest','sw.js','icon-192.png','icon-512.png','gymnopedie.mp3','clair-de-lune.mp3'):
- async def serve_asset(req,filename=asset): return web.FileResponse(Path(__file__).with_name(filename),headers={'Cache-Control':'no-cache'})
+for asset in ('manifest.webmanifest','sw.js','icon-192.png','icon-512.png','gymnopedie.mp3','clair-de-lune.mp3','music-credits.txt'):
+ async def serve_asset(req,filename=asset): return web.FileResponse(Path(__file__).with_name(filename),headers={'Cache-Control':'no-cache','Link':'</music-credits.txt>; rel="copyright"'})
  app.router.add_get('/'+asset,serve_asset)
 if __name__=='__main__':web.run_app(app,host='0.0.0.0',port=int(os.environ.get('PORT','8770')))
