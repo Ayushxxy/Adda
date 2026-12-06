@@ -97,7 +97,8 @@ async def handler(req):
     if t=='join_game':ludo.add(g,pid,players[pid]['name'])
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
      if not ludo.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
-    elif t=='roll':ludo.roll(g,pid,players)
+    elif t=='roll':
+     if ludo.roll(g,pid,players):await broadcast({'type':'dice_roll','value':g['last_dice'],'player':pid})
     elif t=='move':ludo.move(g,pid,d.get('token'),players)
     elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
      del g['members'][pid]
