@@ -1,6 +1,6 @@
 # Adda
 
-One four-person online playground with Draw & Guess, Ludo and Archery. No accounts or private invitation controls. Anyone with the URL can join while a slot is available. Games and player state live in memory and are lost when the server restarts. This is a small friends-only prototype, not a hardened public service. The installed app requires internet to play.
+One four-person online playground with Draw & Guess, Ludo, Archery and Pool. No accounts or private invitation controls. Anyone with the URL can join while a slot is available. Games and player state live in memory and are lost when the server restarts. This is a small friends-only prototype, not a hardened public service. The installed app requires internet to play.
 
 Run: `python -m pip install -r requirements.txt` then `python server.py`. Default port 8770, or the PORT environment variable.
 
@@ -8,3 +8,5 @@ For Render: upload the source files to the root of the GitHub repository, connec
 
 Music credits: Gymnopédie No. 1, performed by Robin Alciatore, via Musopen (public domain): https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg
 Clair de lune, performed by Laurens Goedhart, licensed CC BY 3.0: https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg and https://creativecommons.org/licenses/by/3.0/ . Both recordings edited to 35-second excerpts from later in the performances, with fade in/out, and converted to mono MP3 (64 kbps). Detailed attribution is in music-credits.txt.
+
+Pool: 2–4 players, take one shot per turn; each coloured ball scores one point. The white cue ball scores nothing and returns to the table if pocketed. Most coloured balls wins once all 15 are potted.
