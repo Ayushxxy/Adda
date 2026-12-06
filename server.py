@@ -19,7 +19,7 @@ def player_state(pid):
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
- result['game']={'host':g['host'],'phase':g['phase'],'rounds':g['rounds'],'round':g.get('round',0),'members':[{'id':i,'name':x['name'],'score':x['score'],'connected':i in players,'guessed':i in g['guessed']} for i,x in g['members'].items()],'drawer':g.get('drawer'),'deadline':g.get('deadline'),'options':g['options'] if drawer and g['phase']=='choosing' else [],'word':g['word'] if drawer and g['phase']=='drawing' else '', 'hint':hint,'used':len(g['used']),'strokes':g['strokes'] if g['phase']=='drawing' else [],'active':active}
+ result['game']={'host':g['host'],'phase':g['phase'],'rounds':g['rounds'],'round':g.get('round',0),'members':[{'id':i,'name':x['name'],'score':x['score'],'connected':i in players,'guessed':i in g['guessed']} for i,x in g['members'].items()],'drawer':g.get('drawer'),'deadline':g.get('deadline'),'options':g['options'] if drawer and g['phase']=='choosing' else [],'word':g['word'] if drawer and g['phase']=='drawing' else '', 'hint':hint,'used':len(g['used']),'strokes':g['strokes'] if g['phase']=='drawing' else [],'active':active,'end_reason':g.get('end_reason','')}
  return result
 async def update(): await asyncio.gather(*(send(p,player_state(i)) for i,p in list(players.items())),return_exceptions=True)
 async def event(text,kind='info'):await broadcast({'type':'event','text':text,'kind':kind})
@@ -29,10 +29,10 @@ async def begin_turn():
  if not g:return
  connected=[i for i in g['members'] if i in players]
  if len(connected)<2:
-  g['phase']='finished';g['deadline']=None;g['drawer']=None;g['generation']+=1;await event('Not enough players. Game ended.','reveal');await update();return
+  g['phase']='finished';g['end_reason']='not_enough';g['deadline']=None;g['drawer']=None;g['generation']+=1;await event('Not enough players. Game ended.','reveal');await update();return
  while g['queue'] and g['queue'][0][1] not in players:g['queue'].pop(0)
  if not g['queue']:
-  g['phase']='finished';g['deadline']=None;g['drawer']=None;g['generation']+=1;await event('Game over! Check the scores.','win');await update();return
+  g['phase']='finished';g['end_reason']='complete';g['deadline']=None;g['drawer']=None;g['generation']+=1;await event('Game over! Check the scores.','win');await update();return
  roundno,pid=g['queue'].pop(0);g['round']=roundno;g['drawer']=pid;g['phase']='choosing';g['word']='';g['guessed']=set();g['strokes']=[]
  g['options']=[{'category':cat,'word':w} for cat,n in [('easy',2),('hard',2),('very hard',1)] for w in random.sample([w for w in WORDS[cat] if norm(w) not in g['used']],n)]
  random.shuffle(g['options']);g['deadline']=time.time()+15;g['generation']+=1; gen=g['generation']
@@ -118,7 +118,7 @@ async def handler(req):
      if others and all(i in g['guessed'] for i in others):await finish_turn()
     else:await broadcast({'type':'chat','name':players[pid]['name'],'text':text})
    elif t=='replay' and g and g['phase']=='finished' and pid==g['host']:
-    g['members']={i:{'name':players[i]['name'],'score':0} for i in g['members'] if i in players}; g['phase']='lobby';g['queue']=[];g['round']=0;g['used']=set();g['word']='';g['strokes']=[];g['deadline']=None;g['drawer']=None;g['generation']+=1;await update()
+    g['members']={i:{'name':players[i]['name'],'score':0} for i in g['members'] if i in players}; g['phase']='lobby';g['end_reason']='';g['queue']=[];g['round']=0;g['used']=set();g['word']='';g['strokes']=[];g['deadline']=None;g['drawer']=None;g['generation']+=1;await update()
    elif t=='back' and g and g['phase']=='finished' and pid==g['host']:
     g['generation']+=1;game=None;await update()
    elif t=='leave_game' and g and g['phase']=='lobby' and pid in g['members']:
