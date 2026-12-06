@@ -107,7 +107,7 @@ async def handler(req):
     elif t=='archery_shoot':
      shot=archery.shoot(g,pid,d.get('x'),d.get('y'),d.get('power'))
      if shot:
-      await broadcast({'type':'archery_shot','shot':shot});await update();await asyncio.sleep(1.9)
+      await broadcast({'type':'archery_shot','shot':shot});await update();await asyncio.sleep(shot['duration']+.25)
       if game is g and g['phase']=='playing':g['animating']=False;archery.advance(g,players)
     elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
      del g['members'][pid]
@@ -115,7 +115,8 @@ async def handler(req):
      elif pid==g['host']:g['host']=next(iter(g['members']))
     elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
     elif t=='replay' and g['phase']=='finished' and pid==g['host']:
-     g['members']={i:{'name':players[i]['name'],'score':0,'shots':[]} for i in g['members'] if i in players};g['phase']='lobby';g['turn']=None;g['round']=0;g['queue']=[];g['winner']=[];g['last_shot']=None;g['animating']=False;g['reason']=''
+     g['members']={i:{'name':players[i]['name'],'score':0,'shots':[]} for i in g['members'] if i in players};g['phase']='lobby';g['turn']=None;g['round']=0;g['queue']=[];g['winner']=[];g['last_shot']=None;g['animating']=False;g['reason']='';g['wind']=0
+     if len(g['members'])>=2:archery.start(g,players)
     await update();continue
    if t=='create_ludo' and not g:
     game=ludo.create(pid,players[pid]['name']);await update();continue
