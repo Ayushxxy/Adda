@@ -103,6 +103,24 @@ async def handler(req):
     if len(players)>=4:await ws.send_json({'type':'error','message':'Adda abhi full hai. Kisi ke jaane par dobara try karna.'});continue
     pid=secrets.token_hex(8);players[pid]={'name':name,'ws':ws};await ws.send_json({'type':'joined','id':pid});await update();continue
    g=game
+   if t=='leave_running' and g and pid in g['members'] and g['phase']!='lobby':
+    kind=g.get('kind');remaining={i:p for i,p in players.items() if i!=pid};was_turn=g.get('turn')==pid;was_drawer=g.get('drawer')==pid
+    if kind in ('pool','carrom','ludo') and g['phase']=='playing' and (was_turn or sum(i in remaining for i in g['members'])<2):
+     (carrom if kind=='carrom' else pool if kind=='pool' else ludo).next_turn(g,remaining)
+    if kind=='archery' and g['phase']=='playing' and (was_turn or sum(i in remaining for i in g['members'])<2):archery.advance(g,remaining)
+    if kind=='carrom':
+     for ball in g.get('balls',[]):
+      if ball.get('owner')==pid:ball['p']=True
+    del g['members'][pid]
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),None)
+    if not g['members'] or not g['host']:
+     if not kind:g['generation']+=1
+     game=None
+    elif not kind and g['phase'] in ('drawing','choosing') and (was_drawer or len(g['members'])<2):await finish_turn()
+    elif not kind and g['phase']=='drawing':
+     eligible=[i for i in g['members'] if i in players and i!=g['drawer']]
+     if eligible and all(i in g['guessed'] for i in eligible):await finish_turn()
+    await update();continue
    if t=='game_chat' and g:
     text=clean(d.get('text',''))[:180]
     if not text:continue
