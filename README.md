@@ -12,3 +12,6 @@ Clair de lune, performed by Laurens Goedhart, licensed CC BY 3.0: https://common
 Pool: 2–4 players, take one shot per turn; each coloured ball scores one point. The white cue ball scores nothing and returns to the table if pocketed. Most coloured balls wins once all 15 are potted.
 
 Game chat: players in Adda can chat in each game. Messages are kept in memory for the current game (last 50) and disappear when it ends or the server restarts. Draw & Guess uses a single chat-and-guess box: correct guesses are scored privately, and already-guessed players and the drawer cannot reveal the exact active answer in chat.
+
+## Carrom (Adda rules)
+2–4 players. Use the slider to move the striker, pull back on the board and release. Each coin is 1 point, the red queen is 2; a pocketed striker deducts 1 point (minimum score 0). A clean coin pocket earns another turn. Once all coins are pocketed, the highest score wins. These are simplified Adda rules, not official tournament carrom rules.

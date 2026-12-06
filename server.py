@@ -4,6 +4,7 @@ from aiohttp import web
 import ludo
 import archery
 import pool
+import carrom
 import math
 
 WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Fan', 'Bed', 'Chair', 'Glasses', 'Candle', 'Gift', 'Crown', 'Balloon', 'Bat', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
@@ -20,8 +21,8 @@ async def broadcast(d): await asyncio.gather(*(send(p,d) for p in list(players.v
 def player_state(pid):
  p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name']} for i,q in players.items()],'game':None}
  if not game:return result
- if game.get('kind') in ('ludo','archery','pool'):
-  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);return result
+ if game.get('kind') in ('ludo','archery','pool','carrom'):
+  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);return result
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
@@ -110,19 +111,27 @@ async def handler(req):
     await append_game_chat(g,pid,text);continue
    if t=='create_pool' and not g:
     game=pool.create(pid,players[pid]['name']);await update();continue
-   if g and g.get('kind')=='pool':
-    if t=='join_game':pool.add(g,pid,players[pid]['name'])
+   if t=='create_carrom' and not g:
+    game=carrom.create(pid,players[pid]['name']);await update();continue
+   if g and g.get('kind') in ('pool','carrom'):
+    engine=pool if g['kind']=='pool' else carrom
+    if t=='join_game':engine.add(g,pid,players[pid]['name'])
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
-     if not pool.start(g,players):await send(players[pid],{'type':'error','message':'2 players chahiye.'});continue
-    elif t=='pool_shoot' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
+     if not engine.start(g,players):await send(players[pid],{'type':'error','message':'2 players chahiye.'});continue
+    elif t=='carrom_place' and g['kind']=='carrom' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
+     x=d.get('x')
+     if type(x) in (int,float) and math.isfinite(x) and 130<=x<=470:
+      striker=g['balls'][0];y=510.
+      if all(b['p'] or b['n']==0 or (b['x']-x)**2+(b['y']-y)**2>=(carrom.STRIKER_R+carrom.R+2)**2 for b in g['balls']):striker.update(x=float(x),y=y,p=False)
+    elif t==g['kind']+'_shoot' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
      dx,dy,power=d.get('dx'),d.get('dy'),d.get('power')
      if not all(type(v) in (int,float) and math.isfinite(v) for v in (dx,dy,power)):continue
      magnitude=math.hypot(dx,dy)
      if not .01<=magnitude<=2 or not 10<=power<=100:continue
-     g['animating']=True;await update();balls,frames,pocketed=await asyncio.to_thread(pool.calculate,g['balls'],dx/magnitude,dy/magnitude,power)
+     g['animating']=True;await update();balls,frames,pocketed=await asyncio.to_thread(engine.calculate,g['balls'],dx/magnitude,dy/magnitude,power)
      if game is not g or g['phase']!='playing':continue
-     await broadcast({'type':'pool_flight','frames':frames,'fps':20});await asyncio.sleep(len(frames)/20+.12)
-     if game is g and g['phase']=='playing':pool.apply(g,pid,balls,pocketed,players);g['animating']=False
+     await broadcast({'type':g['kind']+'_flight','frames':frames,'fps':20});await asyncio.sleep(len(frames)/20+.12)
+     if game is g and g['phase']=='playing':engine.apply(g,pid,balls,pocketed,players);g['animating']=False
     elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
      del g['members'][pid]
      if not g['members']:game=None
@@ -130,7 +139,7 @@ async def handler(req):
     elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
     elif t=='replay' and g['phase']=='finished' and pid==g['host']:
      g['members']={i:{'name':players[i]['name'],'score':0} for i in g['members'] if i in players};g['phase']='lobby';g['animating']=False;g['winner']=[];g['turn']=None;g['balls']=[]
-     if len(g['members'])>=2:pool.start(g,players)
+     if len(g['members'])>=2:engine.start(g,players)
     await update();continue
    if t=='create_archery' and not g:
     game=archery.create(pid,players[pid]['name']);await update();continue
@@ -227,7 +236,7 @@ async def handler(req):
     if not players or not g['host']:game=None
     elif g['phase']=='playing' and (pid==g['turn'] or len([i for i in g['members'] if i in players])<2):archery.advance(g,players)
     await update();return ws
-   if g and g.get('kind')=='pool':
+   if g and g.get('kind') in ('pool','carrom'):
     if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
     if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),next(iter(players),None))
     if not players or not g['host']:game=None
