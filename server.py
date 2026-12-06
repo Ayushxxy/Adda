@@ -71,6 +71,12 @@ async def finish_turn():
   await asyncio.sleep(4)
   if game is g and g['phase']=='reveal' and g['generation']==gen:await begin_turn()
  asyncio.create_task(wait())
+async def ludo_move_animated(g,pid,token):
+ p=g['members'].get(pid);old=p['tokens'][token] if p and type(token)==int and 0<=token<4 else None
+ if old is None or game is not g or not ludo.move(g,pid,token,players):return False
+ pos=p['tokens'][token];steps=1 if old<0 or pos<old else max(1,pos-old);duration=max(.35,min(1.25,steps*.16));g['animating']=True
+ await broadcast({'type':'ludo_move','player':pid,'token':token,'color':p['color'],'old':old,'new':pos,'duration':duration,'name':p['name']});await asyncio.sleep(duration+(.85 if pos==56 else .05));g['animating']=False
+ return True
 async def index(req):return web.FileResponse(Path(__file__).with_name('index.html'))
 async def handler(req):
  global game
@@ -118,12 +124,15 @@ async def handler(req):
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
      if not ludo.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
     elif t=='roll' and not g.get('animating'):
-     if ludo.roll(g,pid,players):await broadcast({'type':'dice_roll','value':g['last_dice'],'player':pid})
+     if ludo.roll(g,pid,players):
+      await broadcast({'type':'dice_roll','value':g['last_dice'],'player':pid})
+      legal=g['legal'][:];p=g['members'].get(pid);bases=[i for i in legal if p['tokens'][i]==-1] if p else [];outside=[i for i in legal if p['tokens'][i]>=0] if p else []
+      auto=legal[0] if len(legal)==1 else bases[0] if bases and not outside else None
+      if auto is not None:
+       g['animating']=True;await update();await asyncio.sleep(.85);g['animating']=False
+       if game is g:await ludo_move_animated(g,pid,auto)
     elif t=='move' and not g.get('animating'):
-     token=d.get('token');p=g['members'].get(pid);old=p['tokens'][token] if p and type(token)==int and 0<=token<4 else None
-     if old is not None and ludo.move(g,pid,token,players):
-      pos=p['tokens'][token];steps=1 if old<0 or pos<old else max(1,pos-old);duration=max(.45,min(1.6,steps*.22));g['animating']=True
-      await broadcast({'type':'ludo_move','player':pid,'token':token,'color':p['color'],'old':old,'new':pos,'duration':duration,'name':p['name']});await asyncio.sleep(duration+(.85 if pos==56 else .1));g['animating']=False
+     await ludo_move_animated(g,pid,d.get('token'))
     elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
      del g['members'][pid]
      if not g['members']:game=None
@@ -197,7 +206,7 @@ async def handler(req):
    await update()
  return ws
 app=web.Application();app.router.add_get('/',index);app.router.add_get('/ws',handler)
-for asset in ('manifest.webmanifest','sw.js','icon-192.png','icon-512.png'):
+for asset in ('manifest.webmanifest','sw.js','icon-192.png','icon-512.png','gymnopedie.mp3','clair-de-lune.mp3'):
  async def serve_asset(req,filename=asset): return web.FileResponse(Path(__file__).with_name(filename),headers={'Cache-Control':'no-cache'})
  app.router.add_get('/'+asset,serve_asset)
 if __name__=='__main__':web.run_app(app,host='0.0.0.0',port=int(os.environ.get('PORT','8770')))

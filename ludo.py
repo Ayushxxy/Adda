@@ -59,4 +59,4 @@ def move(g,pid,index,players):
  return True
 
 def public(g,players,pid):
- return {'kind':'ludo','host':g['host'],'phase':g['phase'],'members':[{'id':i,'name':p['name'],'color':p['color'],'tokens':p['tokens'][:],'connected':i in players} for i,p in g['members'].items()], 'active':pid in g['members'],'turn':g['turn'],'dice':g['dice'],'last_dice':g['last_dice'],'legal':g['legal'][:] if pid==g['turn'] else [],'winner':g['winner'],'notice':g['notice']}
+ return {'kind':'ludo','host':g['host'],'phase':g['phase'],'members':[{'id':i,'name':p['name'],'color':p['color'],'tokens':p['tokens'][:],'connected':i in players} for i,p in g['members'].items()], 'active':pid in g['members'],'turn':g['turn'],'dice':g['dice'],'last_dice':g['last_dice'],'legal':g['legal'][:] if pid==g['turn'] and not g.get('animating') else [],'animating':bool(g.get('animating')),'winner':g['winner'],'notice':g['notice']}

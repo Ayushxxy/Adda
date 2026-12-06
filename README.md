@@ -5,3 +5,6 @@ One four-person online playground with Draw & Guess, Ludo and Archery. No accoun
 Run: `python -m pip install -r requirements.txt` then `python server.py`. Default port 8770, or the PORT environment variable.
 
 For Render: upload the source files to the root of the GitHub repository, connect the repository as a Free Python Web Service, build `pip install -r requirements.txt`, start `python server.py`. Changes to the server interrupt current games. Free hosting can sleep or restart.
+
+Music credits: Gymnopédie No. 1, performed by Robin Alciatore, via Musopen (public domain): https://commons.wikimedia.org/wiki/File:Erik_Satie_-_gymnopedies_-_la_1_ere._lent_et_douloureux.ogg
+Clair de lune, performed by Laurens Goedhart, licensed CC BY 3.0: https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg and https://creativecommons.org/licenses/by/3.0/ . Both recordings converted to mono MP3 (64 kbps); no other changes.
