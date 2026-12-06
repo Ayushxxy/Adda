@@ -121,8 +121,7 @@ async def handler(req):
     elif t=='carrom_place' and g['kind']=='carrom' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
      x=d.get('x')
      if type(x) in (int,float) and math.isfinite(x) and 130<=x<=470:
-      striker=g['balls'][0];y=510.
-      if all(b['p'] or b['n']==0 or (b['x']-x)**2+(b['y']-y)**2>=(carrom.STRIKER_R+carrom.R+2)**2 for b in g['balls']):striker.update(x=float(x),y=y,p=False)
+      carrom.set_striker(g,x)
     elif t==g['kind']+'_shoot' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
      dx,dy,power=d.get('dx'),d.get('dy'),d.get('power')
      if not all(type(v) in (int,float) and math.isfinite(v) for v in (dx,dy,power)):continue
@@ -130,7 +129,7 @@ async def handler(req):
      if not .01<=magnitude<=2 or not 10<=power<=100:continue
      g['animating']=True;await update();balls,frames,pocketed=await asyncio.to_thread(engine.calculate,g['balls'],dx/magnitude,dy/magnitude,power)
      if game is not g or g['phase']!='playing':continue
-     await broadcast({'type':g['kind']+'_flight','frames':frames,'fps':20});await asyncio.sleep(len(frames)/20+.12)
+     fps=30 if g['kind']=='carrom' else 20;await broadcast({'type':g['kind']+'_flight','frames':frames,'fps':fps});await asyncio.sleep(len(frames)/fps+.12)
      if game is g and g['phase']=='playing':engine.apply(g,pid,balls,pocketed,players);g['animating']=False
     elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
      del g['members'][pid]
@@ -240,7 +239,7 @@ async def handler(req):
     if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
     if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),next(iter(players),None))
     if not players or not g['host']:game=None
-    elif g['phase']=='playing' and (len([i for i in g['members'] if i in players])<2 or (pid==g['turn'] and not g['animating'])):pool.next_turn(g,players)
+    elif g['phase']=='playing' and (len([i for i in g['members'] if i in players])<2 or (pid==g['turn'] and not g['animating'])):(carrom if g['kind']=='carrom' else pool).next_turn(g,players)
     await update();return ws
    if g and g.get('kind')=='ludo':
     if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]

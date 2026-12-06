@@ -10,11 +10,11 @@ def rack():
  return coins
 
 def calculate(coins,dx,dy,power):
- balls=[dict(b,vx=0.,vy=0.) for b in coins];balls[0]['vx']=dx*(160+power*7);balls[0]['vy']=dy*(160+power*7)
- pocketed=[];frames=[];dt=1/120
+ balls=[dict(b,vx=0.,vy=0.) for b in coins];balls[0]['vx']=dx*(180+power*11);balls[0]['vy']=dy*(180+power*11)
+ pocketed=[];frames=[];dt=1/240
  def frame():return [[round(b['x'],1),round(b['y'],1)] if not b['p'] else None for b in balls]
  frames.append(frame())
- for step in range(1000):
+ for step in range(2000):
   moving=False
   for b in balls:
    if b['p']:continue
@@ -37,10 +37,11 @@ def calculate(coins,dx,dy,power):
      impulse=-rel*.95;a['vx']-=impulse*nx;a['vy']-=impulse*ny;b['vx']+=impulse*nx;b['vy']+=impulse*ny
   for b in balls:
    if b['p']:continue
-   b['vx']*=.991;b['vy']*=.991
+   b['vx']*=.9955;b['vy']*=.9955
    if b['vx']**2+b['vy']**2<12:b['vx']=b['vy']=0.
    else:moving=True
-  if step%6==5:frames.append(frame())
+  if step%8==7:frames.append(frame())
+  if not moving and step%8!=7:frames.append(frame())
   if not moving:break
  for b in balls:b.pop('vx');b.pop('vy')
  return balls,frames,pocketed
@@ -51,27 +52,48 @@ import pool
 def create(host,name):
  g=pool.create(host,name);g.update(kind='carrom',notice='Coins: 1 point · Queen: 2 points · Striker foul: −1.');return g
 def add(g,pid,name):return pool.add(g,pid,name)
-def place_striker(balls):
- s=balls[0]
- for y in (510,480,540,450):
-  for x in (300,260,340,220,380,180,420,140,460):
-   if all(b['p'] or b['n']==0 or (b['x']-x)**2+(b['y']-y)**2>=(STRIKER_R+R+2)**2 for b in balls):
-    s.update(x=float(x),y=float(y),p=False);return
- # Extremely crowded boards: search the remaining legal area rather than overlap coins.
- for y in range(50,551,20):
-  for x in range(50,551,20):
-   if all(b['p'] or b['n']==0 or (b['x']-x)**2+(b['y']-y)**2>=(STRIKER_R+R+2)**2 for b in balls):s.update(x=float(x),y=float(y),p=False);return
+def to_world(side,x,y):
+ if side==1:return 600-y,x
+ if side==2:return 600-x,600-y
+ if side==3:return y,600-x
+ return x,y
+
+def to_local(side,x,y):
+ if side==1:return y,600-x
+ if side==2:return 600-x,600-y
+ if side==3:return 600-y,x
+ return x,y
+
+def set_striker(g,local_x,local_y=510):
+ balls=g['balls'];side=g['members'][g['turn']]['side'];x,y=to_world(side,local_x,local_y)
+ if all(b['p'] or b['n']==0 or (b['x']-x)**2+(b['y']-y)**2>=(STRIKER_R+R+2)**2 for b in balls):
+  balls[0].update(x=float(x),y=float(y),p=False);return True
+ return False
+
+def place_striker(g):
+ for y in (510,500,520,490,530,480,540,460):
+  for x in range(300,469,10):
+   for xx in ({x,600-x} if x!=300 else {300}):
+    if 130<=xx<=470 and set_striker(g,xx,y):return True
+ return False
 
 def start(g,players):
  if not pool.start(g,players):return False
- g['balls']=rack();g['notice']='Coins 1 point · Red queen 2 points · Striker foul −1.';return True
-def next_turn(g,players):return pool.next_turn(g,players)
+ g['balls']=rack();ids=list(g['members']);side_plan={2:[0,2],3:[0,1,3],4:[0,1,2,3]}[len(ids)]
+ for i,side in zip(ids,side_plan):g['members'][i]['side']=side
+ place_striker(g);g['notice']='Coins 1 point · Red queen 2 points · Striker foul −1.';return True
+def next_turn(g,players):
+ pool.next_turn(g,players)
+ if g['phase']=='playing':place_striker(g)
 def apply(g,pid,balls,pocketed,players):
  g['balls']=balls;gained=sum(2 if n==1 else 1 for n in pocketed if n!=0);foul=0 in pocketed
- g['members'][pid]['score']=max(0,g['members'][pid]['score']+gained-(1 if foul else 0));place_striker(balls)
+ g['members'][pid]['score']=max(0,g['members'][pid]['score']+gained-(1 if foul else 0))
  g['notice']=g['members'][pid]['name']+' scored '+str(gained)+(' · Striker foul −1.' if foul else ' · Extra turn!' if gained else '.')
  if all(b['p'] for b in balls[1:]):
   best=max(p['score'] for p in g['members'].values());g.update(phase='finished',turn=None,winner=[i for i,p in g['members'].items() if p['score']==best]);return
  if not gained or foul or pid not in players or sum(i in players for i in g['members'])<2:next_turn(g,players)
+ else:place_striker(g)
 def public(g,players,pid):
- result=pool.public(g,players,pid);result['kind']='carrom';return result
+ result=pool.public(g,players,pid);result['kind']='carrom';result['my_side']=g['members'].get(pid,{}).get('side',0)
+ for item in result['members']:item['side']=g['members'][item['id']].get('side',0)
+ return result
