@@ -10,3 +10,5 @@ Music credits: Gymnopédie No. 1, performed by Robin Alciatore, via Musopen (pub
 Clair de lune, performed by Laurens Goedhart, licensed CC BY 3.0: https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg and https://creativecommons.org/licenses/by/3.0/ . Both recordings edited to 35-second excerpts from later in the performances, with fade in/out, and converted to mono MP3 (64 kbps). Detailed attribution is in music-credits.txt.
 
 Pool: 2–4 players, take one shot per turn; each coloured ball scores one point. The white cue ball scores nothing and returns to the table if pocketed. Most coloured balls wins once all 15 are potted.
+
+Game chat: players in Adda can chat in each game. Messages are kept in memory for the current game (last 50) and disappear when it ends or the server restarts. Draw & Guess uses a single chat-and-guess box: correct guesses are scored privately, and already-guessed players and the drawer cannot reveal the exact active answer in chat.

@@ -21,14 +21,16 @@ def player_state(pid):
  p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name']} for i,q in players.items()],'game':None}
  if not game:return result
  if game.get('kind') in ('ludo','archery','pool'):
-  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public}[game['kind']])(game,players,pid);return result
+  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);return result
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
- result['game']={'host':g['host'],'phase':g['phase'],'rounds':g['rounds'],'round':g.get('round',0),'members':[{'id':i,'name':x['name'],'score':x['score'],'connected':i in players,'guessed':i in g['guessed']} for i,x in g['members'].items()],'drawer':g.get('drawer'),'deadline':g.get('deadline'),'options':g['options'] if drawer and g['phase']=='choosing' else [],'word':g['word'] if drawer and g['phase']=='drawing' else '', 'hint':hint,'used':len(g['used']),'strokes':g['strokes'] if g['phase']=='drawing' else [],'active':active,'end_reason':g.get('end_reason','')}
+ result['game']={'host':g['host'],'phase':g['phase'],'rounds':g['rounds'],'round':g.get('round',0),'members':[{'id':i,'name':x['name'],'score':x['score'],'connected':i in players,'guessed':i in g['guessed']} for i,x in g['members'].items()],'drawer':g.get('drawer'),'deadline':g.get('deadline'),'options':g['options'] if drawer and g['phase']=='choosing' else [],'word':g['word'] if drawer and g['phase']=='drawing' else '', 'hint':hint,'used':len(g['used']),'strokes':g['strokes'] if g['phase']=='drawing' else [],'active':active,'end_reason':g.get('end_reason',''),'chat':g.get('chat',[])}
  return result
 async def update(): await asyncio.gather(*(send(p,player_state(i)) for i,p in list(players.items())),return_exceptions=True)
 async def event(text,kind='info'):await broadcast({'type':'event','text':text,'kind':kind})
+async def append_game_chat(g,pid,text):
+ chat=g.setdefault('chat',[]);chat.append({'id':g.get('chat_seq',0)+1,'name':players[pid]['name'],'text':text});g['chat_seq']=chat[-1]['id'];del chat[:-50];await broadcast({'type':'game_chat_message','message':chat[-1]})
 async def begin_turn():
  global game
  g=game
@@ -100,6 +102,12 @@ async def handler(req):
     if len(players)>=4:await ws.send_json({'type':'error','message':'Adda abhi full hai. Kisi ke jaane par dobara try karna.'});continue
     pid=secrets.token_hex(8);players[pid]={'name':name,'ws':ws};await ws.send_json({'type':'joined','id':pid});await update();continue
    g=game
+   if t=='game_chat' and g:
+    text=clean(d.get('text',''))[:180]
+    if not text:continue
+    if not g.get('kind') and g.get('phase')=='drawing' and g.get('word') and norm(g['word']) in norm(text):
+     await send(players[pid],{'type':'chat_error','message':'Secret word chat mein mat likho! Guess box use karo.'});continue
+    await append_game_chat(g,pid,text);continue
    if t=='create_pool' and not g:
     game=pool.create(pid,players[pid]['name']);await update();continue
    if g and g.get('kind')=='pool':
@@ -189,15 +197,18 @@ async def handler(req):
     except (KeyError,TypeError,ValueError):continue
    elif t=='clear' and g and g['phase']=='drawing' and pid==g['drawer']:
     g['strokes']=[];await broadcast({'type':'clear'})
-   elif t=='guess' and g and g['phase']=='drawing' and pid in g['members'] and pid!=g['drawer'] and pid not in g['guessed']:
-    text=clean(d.get('text',''))[:60]
+   elif t=='guess' and g and not g.get('kind') and g['phase']!='lobby':
+    text=clean(d.get('text',''))[:180]
     if not text:continue
-    if norm(text)==norm(g['word']):
+    active=g['phase']=='drawing';eligible=active and pid in g['members'] and pid!=g['drawer'] and pid not in g['guessed']
+    if eligible and norm(text)==norm(g['word']):
      g['guessed'].add(pid);pts=max(50,round(100*max(0,g['deadline']-time.time())/60));g['members'][pid]['score']+=pts;g['members'][g['drawer']]['score']+=25
      await event(players[pid]['name']+' guessed it! +'+str(pts),'win');await update()
      others=[i for i in g['members'] if i in players and i!=g['drawer']]
      if others and all(i in g['guessed'] for i in others):await finish_turn()
-    else:await broadcast({'type':'chat','name':players[pid]['name'],'text':text})
+    elif active and g.get('word') and norm(g['word']) in norm(text):
+     await send(players[pid],{'type':'chat_error','message':'Secret word chat mein mat likho!'})
+    else:await append_game_chat(g,pid,text)
    elif t=='replay' and g and g['phase']=='finished' and pid==g['host']:
     g['members']={i:{'name':players[i]['name'],'score':0} for i in g['members'] if i in players}; g['phase']='lobby';g['end_reason']='';g['queue']=[];g['round']=0;g['used']=set();g['word']='';g['strokes']=[];g['deadline']=None;g['drawer']=None;g['generation']+=1;await update()
    elif t=='back' and g and g['phase']=='finished' and pid==g['host']:
