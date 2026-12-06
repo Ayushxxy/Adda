@@ -102,6 +102,7 @@ async def handler(req):
     game=archery.create(pid,players[pid]['name']);await update();continue
    if g and g.get('kind')=='archery':
     if t=='join_game':archery.add(g,pid,players[pid]['name'])
+    elif t=='archery_rounds' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,3,4,8):g['total_rounds']=d['value']
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
      if not archery.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
     elif t=='archery_shoot':
