@@ -1,8 +1,9 @@
 import asyncio, os, random, secrets, time
 from pathlib import Path
 from aiohttp import web
+import ludo
 
-WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Skateboard', 'Cricket Bat', 'Football', 'Swimming Pool', 'Traffic Light', 'Fire Truck', 'Police Car', 'Windmill', 'Snowman', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
+WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Fan', 'Bed', 'Chair', 'Glasses', 'Candle', 'Gift', 'Crown', 'Balloon', 'Bat', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
 assert all(len(x)==50 for x in WORDS.values())
 players={}; game=None
 COLORS=['#17212f','#f04770','#ff9b42','#f5c542','#36b78b','#4787eb','#9263d6','#ffffff']
@@ -16,6 +17,8 @@ async def broadcast(d): await asyncio.gather(*(send(p,d) for p in list(players.v
 def player_state(pid):
  p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name']} for i,q in players.items()],'game':None}
  if not game:return result
+ if game.get('kind')=='ludo':
+  result['game']=ludo.public(game,players,pid);return result
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
@@ -88,6 +91,22 @@ async def handler(req):
     if len(players)>=4:await ws.send_json({'type':'error','message':'Adda abhi full hai. Kisi ke jaane par dobara try karna.'});continue
     pid=secrets.token_hex(8);players[pid]={'name':name,'ws':ws};await ws.send_json({'type':'joined','id':pid});await update();continue
    g=game
+   if t=='create_ludo' and not g:
+    game=ludo.create(pid,players[pid]['name']);await update();continue
+   if g and g.get('kind')=='ludo':
+    if t=='join_game':ludo.add(g,pid,players[pid]['name'])
+    elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if not ludo.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
+    elif t=='roll':ludo.roll(g,pid,players)
+    elif t=='move':ludo.move(g,pid,d.get('token'),players)
+    elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
+     del g['members'][pid]
+     if not g['members']:game=None
+     elif pid==g['host']:g['host']=next(iter(g['members']))
+    elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
+    elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g['members']={i:{'name':players[i]['name'],'color':p['color'],'tokens':[-1]*4} for i,p in g['members'].items() if i in players};g['phase']='lobby';g['turn']=None;g['dice']=None;g['last_dice']=None;g['winner']=None;g['legal']=[];g['consecutive_sixes']=0;g['notice']='Join karke game shuru karo.'
+    await update();continue
    if t=='create_game' and not g:
     game={'host':pid,'phase':'lobby','rounds':2,'members':{pid:{'name':players[pid]['name'],'score':0}},'queue':[],'drawer':None,'deadline':None,'word':'','options':[],'guessed':set(),'used':set(),'strokes':[],'round':0,'generation':0};await event(players[pid]['name']+' created a game.');await update()
    elif t=='join_game' and g and g['phase']=='lobby' and pid not in g['members']:
@@ -129,6 +148,12 @@ async def handler(req):
  finally:
   if pid and pid in players:
    del players[pid];g=game
+   if g and g.get('kind')=='ludo':
+    if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),next(iter(players),None))
+    if not players or not g['host']:game=None
+    elif g['phase']=='playing' and (pid==g['turn'] or len([i for i in g['members'] if i in players])<2):ludo.next_turn(g,players)
+    await update();return ws
    if g and pid in g['members']:
     if g['phase']=='lobby':del g['members'][pid]
     if g['host']==pid:
@@ -141,4 +166,7 @@ async def handler(req):
    await update()
  return ws
 app=web.Application();app.router.add_get('/',index);app.router.add_get('/ws',handler)
+for asset in ('manifest.webmanifest','sw.js','icon-192.png','icon-512.png'):
+ async def serve_asset(req,filename=asset): return web.FileResponse(Path(__file__).with_name(filename),headers={'Cache-Control':'no-cache'})
+ app.router.add_get('/'+asset,serve_asset)
 if __name__=='__main__':web.run_app(app,host='0.0.0.0',port=int(os.environ.get('PORT','8770')))
