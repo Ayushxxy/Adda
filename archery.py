@@ -20,8 +20,8 @@ def advance(g,players):
 def shoot(g,pid,x,y,power):
  if g['phase']!='playing' or g['turn']!=pid or g['animating']:return None
  if not all(type(v) in (float,int) and math.isfinite(v) for v in (x,y,power)):return None
- if not (-1<=x<=1 and -1<=y<=1 and 0<=power<=100):return None
- actual_y=min(1.5,y+(100-power)*.004);r=math.hypot(x,actual_y)
+ if not (-6<=x<=6 and -6<=y<=6 and 0<=power<=100):return None
+ actual_y=y+(100-power)*.004;r=math.hypot(x,actual_y)
  points=10 if r<=.2 else 8 if r<=.4 else 6 if r<=.6 else 4 if r<=.8 else 2 if r<=1 else 0
  shot={'player':pid,'x':x,'y':actual_y,'points':points,'power':power};g['last_shot']=shot;g['members'][pid]['score']+=points;g['members'][pid]['shots'].append(points);g['animating']=True;return shot
 def public(g,players,pid):
