@@ -1,9 +1,7 @@
-# Adda — single-place lobby
+# Adda
 
-Four-person lobby, no room codes or accounts. This is a prototype, not a hardened public service. The game tiles are placeholders. Anyone with the public URL may join while a slot is available. The player list is in memory and resets if the server restarts. The client sends a small keep-alive while connected; this cannot prevent a provider restart or network failure.
+One four-person online playground with Draw & Guess, Ludo and Archery. No accounts or private invitation controls. Anyone with the URL can join while a slot is available. Games and player state live in memory and are lost when the server restarts. This is a small friends-only prototype, not a hardened public service. The installed app requires internet to play.
 
-## Run
-`python -m pip install -r requirements.txt` then `python server.py`. Default port 8770; deployment uses the PORT environment variable.
+Run: `python -m pip install -r requirements.txt` then `python server.py`. Default port 8770, or the PORT environment variable.
 
-## Free Render deployment
-Upload these files to the root of a GitHub repository. On Render create a Web Service (not a Static Site), connect the repo, choose Python and Free, with build command `pip install -r requirements.txt` and start command `python server.py`. Render supplies a public onrender.com address. Free hosting may sleep and restart; no deployment has been done by this project itself. Don't add a payment method if unexpected charges are unacceptable.
+For Render: upload the source files to the root of the GitHub repository, connect the repository as a Free Python Web Service, build `pip install -r requirements.txt`, start `python server.py`. Changes to the server interrupt current games. Free hosting can sleep or restart.

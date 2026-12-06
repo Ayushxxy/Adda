@@ -2,6 +2,7 @@ import asyncio, os, random, secrets, time
 from pathlib import Path
 from aiohttp import web
 import ludo
+import archery
 
 WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Fan', 'Bed', 'Chair', 'Glasses', 'Candle', 'Gift', 'Crown', 'Balloon', 'Bat', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
 assert all(len(x)==50 for x in WORDS.values())
@@ -17,8 +18,8 @@ async def broadcast(d): await asyncio.gather(*(send(p,d) for p in list(players.v
 def player_state(pid):
  p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name']} for i,q in players.items()],'game':None}
  if not game:return result
- if game.get('kind')=='ludo':
-  result['game']=ludo.public(game,players,pid);return result
+ if game.get('kind') in ('ludo','archery'):
+  result['game']=(ludo.public(game,players,pid) if game['kind']=='ludo' else archery.public(game,players,pid));return result
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
@@ -91,15 +92,38 @@ async def handler(req):
     if len(players)>=4:await ws.send_json({'type':'error','message':'Adda abhi full hai. Kisi ke jaane par dobara try karna.'});continue
     pid=secrets.token_hex(8);players[pid]={'name':name,'ws':ws};await ws.send_json({'type':'joined','id':pid});await update();continue
    g=game
+   if t=='create_archery' and not g:
+    game=archery.create(pid,players[pid]['name']);await update();continue
+   if g and g.get('kind')=='archery':
+    if t=='join_game':archery.add(g,pid,players[pid]['name'])
+    elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if not archery.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
+    elif t=='archery_shoot':
+     shot=archery.shoot(g,pid,d.get('x'),d.get('y'),d.get('power'))
+     if shot:
+      await broadcast({'type':'archery_shot','shot':shot});await update();await asyncio.sleep(1.4)
+      if game is g and g['phase']=='playing':g['animating']=False;archery.advance(g,players)
+    elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
+     del g['members'][pid]
+     if not g['members']:game=None
+     elif pid==g['host']:g['host']=next(iter(g['members']))
+    elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
+    elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g['members']={i:{'name':players[i]['name'],'score':0,'shots':[]} for i in g['members'] if i in players};g['phase']='lobby';g['turn']=None;g['round']=0;g['queue']=[];g['winner']=[];g['last_shot']=None;g['animating']=False;g['reason']=''
+    await update();continue
    if t=='create_ludo' and not g:
     game=ludo.create(pid,players[pid]['name']);await update();continue
    if g and g.get('kind')=='ludo':
     if t=='join_game':ludo.add(g,pid,players[pid]['name'])
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
      if not ludo.start(g,players):await send(players[pid],{'type':'error','message':'Game start karne ke liye 2 players chahiye.'});continue
-    elif t=='roll':
+    elif t=='roll' and not g.get('animating'):
      if ludo.roll(g,pid,players):await broadcast({'type':'dice_roll','value':g['last_dice'],'player':pid})
-    elif t=='move':ludo.move(g,pid,d.get('token'),players)
+    elif t=='move' and not g.get('animating'):
+     token=d.get('token');p=g['members'].get(pid);old=p['tokens'][token] if p and type(token)==int and 0<=token<4 else None
+     if old is not None and ludo.move(g,pid,token,players):
+      pos=p['tokens'][token];steps=1 if old<0 or pos<old else max(1,pos-old);duration=max(.45,min(1.6,steps*.22));g['animating']=True
+      await broadcast({'type':'ludo_move','player':pid,'token':token,'color':p['color'],'old':old,'new':pos,'duration':duration,'name':p['name']});await asyncio.sleep(duration+(.85 if pos==56 else .1));g['animating']=False
     elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
      del g['members'][pid]
      if not g['members']:game=None
@@ -149,6 +173,12 @@ async def handler(req):
  finally:
   if pid and pid in players:
    del players[pid];g=game
+   if g and g.get('kind')=='archery':
+    if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),next(iter(players),None))
+    if not players or not g['host']:game=None
+    elif g['phase']=='playing' and (pid==g['turn'] or len([i for i in g['members'] if i in players])<2):archery.advance(g,players)
+    await update();return ws
    if g and g.get('kind')=='ludo':
     if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
     if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),next(iter(players),None))
