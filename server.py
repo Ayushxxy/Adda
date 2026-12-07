@@ -282,6 +282,7 @@ async def handler(req):
     game=flick.create('penfight' if t=='create_penfight' else 'football',pid,players[pid]['name']);await update();continue
    if g and g.get('kind') in ('penfight','football'):
     if t=='join_game':flick.add(g,pid,players[pid]['name'])
+    elif t=='football_target' and g['kind']=='football' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,4,8):g['target']=d['value']
     elif t=='choose_pen' and g['kind']=='penfight' and g['phase']=='lobby' and pid in g['members'] and type(d.get('value')) is int and 0<=d['value']<len(flick.PENS):g['members'][pid]['pen']=d['value']
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
      if not flick.start(g,players):await send(players[pid],{'type':'error','message':'2 players chahiye.'})

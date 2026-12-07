@@ -4,7 +4,7 @@ import random
 W,H=800,500
 PENS=[('Classic Blue','#3278c6'),('Jet Black','#303644'),('Red Rocket','#e04e59'),('Gold Boss','#d3a632'),('Mint','#37a88b'),('Violet','#8759bc')]
 def create(kind,host,name):
- return {'kind':kind,'host':host,'phase':'lobby','members':{host:{'name':name,'score':0,'pen':0}},'turn':None,'bodies':[],'winner':[],'animating':False,'notice':'2–4 dost join karo.','shots':0,'teams':[0,0],'mode':'','target':3}
+ return {'kind':kind,'host':host,'phase':'lobby','members':{host:{'name':name,'score':0,'pen':0}},'turn':None,'bodies':[],'winner':[],'animating':False,'notice':'2–4 dost join karo.','shots':0,'teams':[0,0],'mode':'','target':2}
 def add(g,pid,name):
  if g['phase']!='lobby' or pid in g['members'] or len(g['members'])>=4:return False
  g['members'][pid]={'name':name,'score':0,'pen':len(g['members'])%len(PENS)};return True
@@ -23,7 +23,7 @@ def start(g,players):
    for n,i in enumerate(ids):g['members'][i]['team']=n%2;g['bodies'].append({'id':i,'x':pos[n][0],'y':pos[n][1],'r':25,'out':False})
   else:
    g['bodies'][0].update(x=265.,y=250.);g['bodies'].append({'id':'keeper','x':680.,'y':250.,'r':27,'out':False})
-  g['notice']='3 players: penalty challenge, 3 shots each.' if g['mode']=='penalty' else 'Apni disc flick karo, ball ko goal tak pahunchao!'
+  g['notice']='3 players: penalty challenge · '+str(g['target'])+' goals ka target.' if g['mode']=='penalty' else 'Apni disc flick karo, ball ko goal tak pahunchao!'
  return True
 def next_turn(g,players):
  ids=list(g['members']);active=[i for i in ids if i in players and (g['kind']!='penfight' or any(b['id']==i and not b['out'] for b in g['bodies']))]
@@ -37,7 +37,9 @@ def next_turn(g,players):
 def calc(g,pid,dx,dy,power):
  bodies=[dict(x,vx=0.,vy=0.) for x in g['bodies']];chosen='ball' if g['kind']=='football' and g['mode']=='penalty' else pid
  for b in bodies:
-  if b['id']==chosen:b['vx']=dx*(150+power*7.0);b['vy']=dy*(150+power*7.0)
+  if b['id']==chosen:
+   speed=(150+power*7.0) if g['kind']=='penfight' else ((130+power*4.5) if g['mode']=='penalty' else (110+power*3.2))
+   b['vx']=dx*speed;b['vy']=dy*speed
  frames=[];goal=None
  def frame():return [[round(b['x'],1),round(b['y'],1),bool(b['out']),round(b.get('angle',0),2)] for b in bodies]
  frames.append(frame())
@@ -47,7 +49,7 @@ def calc(g,pid,dx,dy,power):
    if b['out']:continue
    b['x']+=b['vx']/120;b['y']+=b['vy']/120
    if g['kind']=='penfight':
-    if b['x']<25 or b['x']>775 or b['y']<25 or b['y']>475:b.update(out=True,vx=0.,vy=0.);continue
+    if b['x']<47 or b['x']>753 or b['y']<47 or b['y']>453:b.update(out=True,vx=0.,vy=0.);continue
     b['angle']=b.get('angle',0)+(abs(b['vx'])+abs(b['vy']))*.00012
    else:
     r=b['r']
@@ -87,8 +89,11 @@ def apply(g,pid,bodies,goal,players):
  if g['mode']=='penalty':
   if goal==0:g['members'][pid]['score']+=1
   g['notice']=g['members'][pid]['name']+(' ne goal maara! ⚽' if goal==0 else ' ka shot miss!')
-  if g['shots']>=len(ids)*3:
-   best=max(g['members'][i]['score'] for i in ids);g.update(phase='finished',turn=None,winner=[i for i in ids if g['members'][i]['score']==best]);return
+  if g['shots']%len(ids)==0:
+   best=max(g['members'][i]['score'] for i in ids);leaders=[i for i in ids if g['members'][i]['score']==best]
+   if best>=g['target'] and len(leaders)==1:
+    g.update(phase='finished',turn=None,winner=leaders);return
+   if best>=g['target']:g['notice']='Tie! Sabko ek aur penalty milegi.'
   g['bodies'][0].update(x=265.,y=250.);g['bodies'][1].update(x=680.,y=random.choice([200.,250.,300.]));next_turn(g,players);return
  if goal is not None:
   g['teams'][goal]+=1;g['notice']=('Blue' if goal==0 else 'Red')+' team ka GOAL! ⚽'
@@ -102,4 +107,4 @@ def apply(g,pid,bodies,goal,players):
  else:g['notice']='Agla flick!';
  next_turn(g,players)
 def public(g,players,pid):
- return {'kind':g['kind'],'host':g['host'],'phase':g['phase'],'members':[{'id':i,'name':p['name'],'pen':p.get('pen',0),'score':p.get('score',0),'team':p.get('team'),'connected':i in players} for i,p in g['members'].items()],'active':pid in g['members'],'turn':g['turn'],'bodies':g['bodies'],'winner':g['winner'],'notice':g['notice'],'animating':g['animating'],'mode':g['mode'],'teams':g['teams'],'shots':g['shots'],'pens':PENS}
+ return {'kind':g['kind'],'host':g['host'],'phase':g['phase'],'members':[{'id':i,'name':p['name'],'pen':p.get('pen',0),'score':p.get('score',0),'team':p.get('team'),'connected':i in players} for i,p in g['members'].items()],'active':pid in g['members'],'turn':g['turn'],'bodies':g['bodies'],'winner':g['winner'],'notice':g['notice'],'animating':g['animating'],'mode':g['mode'],'teams':g['teams'],'shots':g['shots'],'target':g['target'],'pens':PENS}
