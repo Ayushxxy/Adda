@@ -5,3 +5,5 @@ Gymnopédie No. 1 by Erik Satie; performed by Robin Alciatore / Musopen. Public 
 Clair de lune by Claude Debussy; performed by Laurens Goedhart. Licensed under Creative Commons Attribution 3.0 Unported: https://creativecommons.org/licenses/by/3.0/ . Source: https://commons.wikimedia.org/wiki/File:Clair_de_lune_(Claude_Debussy)_Suite_bergamasque.ogg
 
 Changes: Both recordings were excerpted to 35 seconds from later in the performance, faded in/out and transcoded to mono MP3 at 64 kbps.
+
+Ajnabi Hawaayein, from the film Shaapit (2010): sung by Shreya Ghoshal, music by Chirantan Bhatt, lyrics by Sameer, released by T-Series. This is a user-supplied recording. It is not public domain or Creative Commons, and all rights remain with their respective owners. Changes: excerpted to 90 seconds from the supplied file, faded in/out and transcoded to mono MP3 at 64 kbps. The instrumental version (ajnabi-hawaayein-instrumental.mp3) was made from the same excerpt by removing the vocal stem with Demucs (htdemucs); it is a derivative of the same recording and carries the same rights.

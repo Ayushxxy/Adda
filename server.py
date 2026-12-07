@@ -569,7 +569,7 @@ async def handler(req):
    await update()
  return ws
 app=web.Application();app.router.add_get('/',index);app.router.add_get('/ws',handler)
-for asset in ('manifest.webmanifest','sw.js','icon-192.png','icon-512.png','gymnopedie.mp3','clair-de-lune.mp3','zara-zara.mp3','karz-theme.mp3','music-credits.txt'):
+for asset in ('manifest.webmanifest','sw.js','icon-192.png','icon-512.png','gymnopedie.mp3','clair-de-lune.mp3','zara-zara.mp3','karz-theme.mp3','ajnabi-hawaayein.mp3','ajnabi-hawaayein-instrumental.mp3','music-credits.txt'):
  async def serve_asset(req,filename=asset): return web.FileResponse(Path(__file__).with_name(filename),headers={'Cache-Control':'no-cache','Link':'</music-credits.txt>; rel="copyright"'})
  app.router.add_get('/'+asset,serve_asset)
 if __name__=='__main__':web.run_app(app,host='0.0.0.0',port=int(os.environ.get('PORT','8770')))
