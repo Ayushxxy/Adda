@@ -5,13 +5,17 @@ import ludo
 import archery
 import pool
 import carrom
+import story
+import ulta
+import halfdraw
+import flick
 import math
 
 WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Fan', 'Bed', 'Chair', 'Glasses', 'Candle', 'Gift', 'Crown', 'Balloon', 'Bat', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
 assert all(len(x)==50 for x in WORDS.values())
 players={}; game=None
 night={'matches':[],'names':{}}
-NIGHT_GAMES={'draw':'Draw & Guess','ludo':'Ludo','archery':'Archery','pool':'Pool','carrom':'Carrom'}
+NIGHT_GAMES={'draw':'Draw & Guess','ludo':'Ludo','archery':'Archery','pool':'Pool','carrom':'Carrom','story':'Kahani Ki Maa Behen','ulta':'Ulta Samjhaao','halfdraw':'Aadhi Drawing','penfight':'Pen Fight','football':'Flick Football'}
 STAKES=['Main sabka beta hoon','Certified Jaldi Finisher','Bahana Specialist','Full Power, Zero Result']
 TIE_LINES=['BKL tum gareeb hi maroge, ek game khel lo chupchaap!','Itni diversity votes mein, game kab kheloge mere laalo?','Vote bhi tie? Izzat ka postmortem toh pehle hi ho gaya.','Ek game choose kar lo bhai, viva nahi chal raha.']
 TITLES=['','Certified Jaldi Finisher','Touch Karke Bhaagne Wala','Niyat Ka Doctor','Bahana Specialist','Goti Control Expert','Full Power, Zero Result','Raat Ka Raja']
@@ -27,8 +31,8 @@ async def broadcast(d): await asyncio.gather(*(send(p,d) for p in list(players.v
 def player_state(pid):
  p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name'],'title':q.get('penalty_title') or q.get('title','')} for i,q in players.items()],'game':None,'night_matches':len(night['matches'])}
  if not game:return result
- if game.get('kind') in ('ludo','archery','pool','carrom'):
-  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);result['game']['vote']=game.get('vote');result['game']['challenge']=game.get('challenge');result['game']['next_challenge']=game.get('next_challenge');return result
+ if game.get('kind') in ('ludo','archery','pool','carrom','story','ulta','halfdraw','penfight','football'):
+  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public,'story':story.public,'ulta':ulta.public,'halfdraw':halfdraw.public,'penfight':flick.public,'football':flick.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);result['game']['vote']=game.get('vote');result['game']['challenge']=game.get('challenge');result['game']['next_challenge']=game.get('next_challenge');return result
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
@@ -98,12 +102,37 @@ async def maybe_vote(g):
   for i in eligible:
    if i!=host:new['members'][i]={'name':players[i]['name'],'score':0}
   new['queue']=[(r,i) for r in range(1,3) for i in new['members']];new['challenge']=g.get('next_challenge') if (g.get('next_challenge') or {}).get('status')=='accepted' else None;game=new;await begin_turn();return
- engine={'pool':pool,'carrom':carrom,'ludo':ludo,'archery':archery}[kind];new=engine.create(host,players[host]['name'])
+ engine={'pool':pool,'carrom':carrom,'ludo':ludo,'archery':archery,'story':story,'ulta':ulta,'halfdraw':halfdraw,'penfight':flick,'football':flick}[kind];new=engine.create(kind,host,players[host]['name']) if kind in ('penfight','football') else engine.create(host,players[host]['name'])
  for i in eligible:
   if i!=host:engine.add(new,i,players[i]['name'])
  new['challenge']=g.get('next_challenge') if (g.get('next_challenge') or {}).get('status')=='accepted' else None
  if not engine.start(new,players):return
  game=new
+ if kind=='story':asyncio.create_task(story_clock(new))
+ elif kind=='ulta':asyncio.create_task(ulta_clock(new))
+ elif kind=='halfdraw':asyncio.create_task(half_clock(new))
+
+async def half_clock(g):
+ while game is g and g['phase']=='playing':
+  await asyncio.sleep(.5)
+  if game is not g or g['phase']!='playing':return
+  if time.time()>=g['deadline']:halfdraw.finish(g);await update();return
+
+async def ulta_clock(g):
+ while game is g and g['phase']=='playing':
+  await asyncio.sleep(.5)
+  if game is not g or g['phase']!='playing':return
+  if time.time()>=g['deadline']:ulta.advance(g,players);await update()
+
+async def story_clock(g):
+ while game is g and g['phase']=='playing':
+  await asyncio.sleep(.5)
+  if game is not g or g['phase']!='playing':return
+  now=time.time()
+  if now>=g['deadline']:
+   g.update(phase='finished',turn=None,turn_deadline=None,reason='Time up!');await update();return
+  if now>=g['turn_deadline']:
+   story.advance(g,players);await update()
 
 async def event(text,kind='info'):await broadcast({'type':'event','text':text,'kind':kind})
 async def append_game_chat(g,pid,text):
@@ -215,6 +244,15 @@ async def handler(req):
     kind=g.get('kind');remaining={i:p for i,p in players.items() if i!=pid};was_turn=g.get('turn')==pid;was_drawer=g.get('drawer')==pid
     if kind in ('pool','carrom','ludo') and g['phase']=='playing' and (was_turn or sum(i in remaining for i in g['members'])<2):
      (carrom if kind=='carrom' else pool if kind=='pool' else ludo).next_turn(g,remaining)
+    if kind in ('penfight','football') and g['phase']=='playing':
+     for body in g['bodies']:
+      if body['id']==pid:body['out']=True
+     if was_turn or len(g['members'])<=2:flick.next_turn(g,remaining)
+    if kind=='halfdraw' and g['phase']=='playing':
+     g['roles'].pop(pid,None);g['strokes'].pop(pid,None);g['ready'].discard(pid)
+     if len(g['roles'])<2 or all(i in g['ready'] for i in g['roles']):halfdraw.finish(g)
+    if kind=='ulta' and g['phase']=='playing' and (was_turn or len(g['members'])<=2):ulta.advance(g,remaining)
+    if kind=='story' and g['phase']=='playing' and (was_turn or len(g['members'])<=2):story.advance(g,remaining)
     if kind=='archery' and g['phase']=='playing' and (was_turn or sum(i in remaining for i in g['members'])<2):archery.advance(g,remaining)
     if kind=='carrom':
      for ball in g.get('balls',[]):
@@ -233,9 +271,99 @@ async def handler(req):
    if t=='game_chat' and g:
     text=clean(d.get('text',''))[:180]
     if not text:continue
+    if g.get('kind')=='ulta' and g['phase']=='playing':
+     n=' '+ulta.norm(text)+' ';terms=[g['word']]+(g['banned'] if pid==g['turn'] else [])
+     if any(' '+ulta.norm(term)+' ' in n for term in terms):
+      await send(players[pid],{'type':'chat_error','message':'Secret ya banned word chat mein nahi. Guess box use karo.'});continue
     if not g.get('kind') and g.get('phase')=='drawing' and g.get('word') and norm(g['word']) in norm(text):
      await send(players[pid],{'type':'chat_error','message':'Secret word chat mein mat likho! Guess box use karo.'});continue
     await append_game_chat(g,pid,text);continue
+   if t in ('create_penfight','create_football') and not g:
+    game=flick.create('penfight' if t=='create_penfight' else 'football',pid,players[pid]['name']);await update();continue
+   if g and g.get('kind') in ('penfight','football'):
+    if t=='join_game':flick.add(g,pid,players[pid]['name'])
+    elif t=='choose_pen' and g['kind']=='penfight' and g['phase']=='lobby' and pid in g['members'] and type(d.get('value')) is int and 0<=d['value']<len(flick.PENS):g['members'][pid]['pen']=d['value']
+    elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if not flick.start(g,players):await send(players[pid],{'type':'error','message':'2 players chahiye.'})
+    elif t=='flick_shot' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
+     dx,dy,power=d.get('dx'),d.get('dy'),d.get('power')
+     if not all(type(v) in (float,int) and math.isfinite(v) for v in (dx,dy,power)):continue
+     magnitude=math.hypot(dx,dy)
+     if not .01<=magnitude<=2 or not 10<=power<=100:continue
+     g['animating']=True;await update();bodies,frames,goal=await asyncio.to_thread(flick.calc,g,pid,dx/magnitude,dy/magnitude,power)
+     if game is not g or g['phase']!='playing':continue
+     await broadcast({'type':'flick_flight','frames':frames,'fps':20});await asyncio.sleep(len(frames)/20+.05)
+     if game is g and g['phase']=='playing':flick.apply(g,pid,bodies,goal,players);g['animating']=False
+    elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
+     del g['members'][pid]
+     if not g['members']:game=None
+     elif pid==g['host']:g['host']=next(iter(g['members']))
+    elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
+    elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('_night_recorded',None);g.pop('vote',None);g['members']={i:p for i,p in g['members'].items() if i in players};g['phase']='lobby'
+     flick.start(g,players)
+    await update();continue
+   if t=='create_halfdraw' and not g:
+    game=halfdraw.create(pid,players[pid]['name']);await update();continue
+   if g and g.get('kind')=='halfdraw':
+    if t=='join_game':halfdraw.add(g,pid,players[pid]['name'])
+    elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if halfdraw.start(g,players):asyncio.create_task(half_clock(g))
+     else:await send(players[pid],{'type':'error','message':'2 players chahiye.'})
+    elif t=='half_stroke':
+     halfdraw.stroke(g,pid,d.get('a'),d.get('b'),d.get('color'),d.get('width'));continue
+    elif t=='half_done':halfdraw.done(g,pid,d.get('text',''))
+    elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
+     del g['members'][pid]
+     if not g['members']:game=None
+     elif pid==g['host']:g['host']=next(iter(g['members']))
+    elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
+    elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('vote',None);g.pop('_night_recorded',None);g['members']={i:p for i,p in g['members'].items() if i in players};g['phase']='lobby'
+     if halfdraw.start(g,players):asyncio.create_task(half_clock(g))
+    await update();continue
+   if t=='create_ulta' and not g:
+    game=ulta.create(pid,players[pid]['name']);await update();continue
+   if g and g.get('kind')=='ulta':
+    if t=='join_game':ulta.add(g,pid,players[pid]['name'])
+    elif t=='ulta_rounds' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,4,8):g['rounds']=d['value']
+    elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if ulta.start(g,players):asyncio.create_task(ulta_clock(g))
+     else:await send(players[pid],{'type':'error','message':'2 players chahiye.'})
+    elif t=='ulta_clue':
+     error=ulta.clue(g,pid,d.get('text'))
+     if error:await send(players[pid],{'type':'ulta_error','message':error})
+    elif t=='ulta_guess':
+     if ulta.guess(g,pid,d.get('text')):
+      eligible=[i for i in g['members'] if i in players and i!=g['turn']]
+      if eligible and all(i in g['guessed'] for i in eligible):ulta.advance(g,players)
+    elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
+     del g['members'][pid]
+     if not g['members']:game=None
+     elif pid==g['host']:g['host']=next(iter(g['members']))
+    elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
+    elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('vote',None);g.pop('_night_recorded',None);g['members']={i:p for i,p in g['members'].items() if i in players};g['phase']='lobby';g['reason']=''
+     if ulta.start(g,players):asyncio.create_task(ulta_clock(g))
+    await update();continue
+   if t=='create_story' and not g:
+    game=story.create(pid,players[pid]['name']);await update();continue
+   if g and g.get('kind')=='story':
+    if t=='join_game':story.add(g,pid,players[pid]['name'])
+    elif t=='story_minutes' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,4,8):g['minutes']=d['value']
+    elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if story.start(g,players):asyncio.create_task(story_clock(g))
+     else:await send(players[pid],{'type':'error','message':'2 players chahiye.'})
+    elif t=='story_line':story.submit(g,pid,d.get('text'),players)
+    elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
+     del g['members'][pid]
+     if not g['members']:game=None
+     elif pid==g['host']:g['host']=next(iter(g['members']))
+    elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
+    elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('vote',None);g.pop('_night_recorded',None);g['members']={i:p for i,p in g['members'].items() if i in players};g['phase']='lobby';g['reason']=''
+     if story.start(g,players):asyncio.create_task(story_clock(g))
+    await update();continue
    if t=='create_pool' and not g:
     game=pool.create(pid,players[pid]['name']);await update();continue
    if t=='create_carrom' and not g:
@@ -243,6 +371,7 @@ async def handler(req):
    if g and g.get('kind') in ('pool','carrom'):
     engine=pool if g['kind']=='pool' else carrom
     if t=='join_game':engine.add(g,pid,players[pid]['name'])
+    elif t=='carrom_count' and g['kind']=='carrom' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,3,9):g['coin_count']=d['value']
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
      if (g.get('challenge') or {}).get('status')=='pending':g['challenge']=None
      for p in players.values():p.pop('penalty_title',None)
@@ -380,6 +509,35 @@ async def handler(req):
    if g and g.get('phase')=='finished' and g.get('vote'):
     await maybe_vote(g)
     if game is not g:await update();return ws
+   if g and g.get('kind') in ('penfight','football'):
+    if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),None)
+    if not g['host']:game=None
+    elif g['phase']=='playing':
+     for body in g['bodies']:
+      if body['id']==pid:body['out']=True
+     if g['turn']==pid or sum(i in players for i in g['members'])<2:flick.next_turn(g,players)
+    await update();return ws
+   if g and g.get('kind')=='halfdraw':
+    if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),None)
+    if not g['host']:game=None
+    elif g['phase']=='playing':
+     g['roles'].pop(pid,None);g['strokes'].pop(pid,None);g['ready'].discard(pid)
+     if len(g['roles'])<2 or all(i in g['ready'] for i in g['roles']):halfdraw.finish(g)
+    await update();return ws
+   if g and g.get('kind')=='ulta':
+    if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),None)
+    if not g['host']:game=None
+    elif g['phase']=='playing' and (g['turn']==pid or sum(i in players for i in g['members'])<2):ulta.advance(g,players)
+    await update();return ws
+   if g and g.get('kind')=='story':
+    if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),None)
+    if not g['host']:game=None
+    elif g['phase']=='playing' and (g['turn']==pid or sum(i in players for i in g['members'])<2):story.advance(g,players)
+    await update();return ws
    if g and g.get('kind')=='archery':
     if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
     if g['host']==pid:g['host']=next((i for i in g['members'] if i in players),next(iter(players),None))

@@ -2,11 +2,17 @@
 import math
 W=600; R=12; STRIKER_R=16
 POCKETS=((32,32),(568,32),(32,568),(568,568))
-def rack():
+def rack(count=18):
+ # Compact hexagonal rack: striker, queen, then one piece per owner per round.
  coins=[{'n':0,'x':300.,'y':510.,'p':False}, {'n':1,'x':300.,'y':300.,'p':False}]
- for ring,count in ((1,6),(2,12)):
-  for i in range(count):
-   a=i*2*math.pi/count; coins.append({'n':len(coins),'x':300+ring*25*math.cos(a),'y':300+ring*25*math.sin(a),'p':False})
+ coords=[]
+ for row in range(-7,8):
+  for col in range(-7,8):
+   x=25.5*(col+row*.5);y=25.5*math.sqrt(3)/2*row
+   if abs(x)+abs(y)<.01:continue
+   coords.append((x*x+y*y,x,y))
+ coords.sort()
+ for _,x,y in coords[:count]:coins.append({'n':len(coins),'x':300+x,'y':300+y,'p':False})
  return coins
 
 def calculate(coins,dx,dy,power):
@@ -50,7 +56,7 @@ def calculate(coins,dx,dy,power):
 # A successful clean pocket earns another turn; highest points after all coins wins.
 import pool
 def create(host,name):
- g=pool.create(host,name);g.update(kind='carrom',notice='Coins: 1 point · Queen: 2 points · Striker foul: −1.');return g
+ g=pool.create(host,name);g.update(kind='carrom',coin_count=9,notice='Apne colour ka coin tumhara point. Queen cover karni hai.');return g
 def add(g,pid,name):return pool.add(g,pid,name)
 def to_world(side,x,y):
  if side==1:return 600-y,x
@@ -79,11 +85,13 @@ def place_striker(g):
 
 def start(g,players):
  if not pool.start(g,players):return False
- g['balls']=rack();ids=list(g['members']);side_plan={2:[0,2],3:[0,1,3],4:[0,1,2,3]}[len(ids)]
- for i,side in zip(ids,side_plan):g['members'][i]['side']=side
- if len(ids)==4:g['balls']=g['balls'][:18]
+ ids=[i for i in g['members'] if i in players];side_plan={2:[0,2],3:[0,1,3],4:[0,1,2,3]}[len(ids)]
+ for i,side in zip(ids,side_plan):g['members'][i]['side']=side;g['members'][i]['due']=0
+ g['balls']=rack(len(ids)*g.get('coin_count',9))
  for idx,coin in enumerate(g['balls'][2:]):coin['owner']=ids[idx%len(ids)]
- place_striker(g);g['notice']='Apne colour ka coin: 1 point · Red queen: 2 · Striker foul: −1.';return True
+ g['queen_pending']=None;g['queen_owner']=None
+ place_striker(g);g['notice']='Apne colour ka coin tumhara point · Queen cover karo · Striker foul par goti wapas.';return True
+
 def next_turn(g,players):
  pool.next_turn(g,players)
  if g['phase']=='playing':place_striker(g)
@@ -97,24 +105,47 @@ def respot(balls,coin):
  return False
 
 def apply(g,pid,balls,pocketed,players):
- g['balls']=balls;foul=0 in pocketed;gained=0;returned=0
+ g['balls']=balls;foul=0 in pocketed;own=0;credited=[];old_pending=g.get('queen_pending')
  for ball in balls[2:]:
   if ball.get('owner') not in g['members']:ball['p']=True
  for n in pocketed:
-  if n==0:continue
-  ball=balls[n]
-  if n!=1 and ball.get('owner') not in g['members']:continue
-  if n==1:gained+=2
-  elif ball.get('owner')==pid:gained+=1
-  else:respot(balls,ball);returned+=1
- g['members'][pid]['score']=max(0,g['members'][pid]['score']+gained-(1 if foul else 0))
- g['notice']=g['members'][pid]['name']+' scored '+str(gained)+(' · Opponent coin returned.' if returned else '')+(' · Striker foul −1.' if foul else ' · Extra turn!' if gained else '.')
+  if n<2 or n>=len(balls):continue
+  ball=balls[n];owner=ball.get('owner')
+  if owner not in g['members']:continue
+  member=g['members'][owner]
+  if member.get('due',0)>0:
+   member['due']-=1;respot(balls,ball)
+  else:
+   member['score']+=1;credited.append(owner)
+   if owner==pid:own+=1
+ queen=1 in pocketed
+ if old_pending==pid:
+  if own and not foul:g['queen_owner']=pid;g['members'][pid]['score']+=2
+  else:respot(balls,balls[1])
+  g['queen_pending']=None
+ if queen:
+  if own and not foul:g['queen_owner']=pid;g['members'][pid]['score']+=2;g['queen_pending']=None
+  elif not foul:g['queen_pending']=pid
+  else:respot(balls,balls[1]);g['queen_pending']=None
+ if foul:
+  member=g['members'][pid];previous=[b for b in balls[2:] if b.get('owner')==pid and b['p']]
+  if previous:
+   if respot(balls,previous[-1]):member['score']=max(0,member['score']-1)
+  else:member['due']=member.get('due',0)+1
  active=[i for i in g['members'] if i in players]
- if len(active)>=2 and all(b['p'] or (b['n']!=1 and b.get('owner') not in active) for b in balls[1:]):
-  best=max(g['members'][i]['score'] for i in active);g.update(phase='finished',turn=None,winner=[i for i in active if g['members'][i]['score']==best]);return
- if not gained or foul or pid not in players or len(active)<2:next_turn(g,players)
+ g['notice']=g['members'][pid]['name']+(' · Striker foul: goti wapas.' if foul else ' · Queen cover karo!' if g.get('queen_pending')==pid else ' · Apni goti: extra turn!' if own else ' · Turn over.')
+ remaining={i:sum(not b['p'] and b.get('owner')==i for b in balls[2:]) for i in active}
+ if len(active)>=2:
+  best=max(g['members'][i]['score'] for i in active);leaders=[i for i in active if g['members'][i]['score']==best]
+  # End only if a colour has cleared and no other player can catch the unique leader.
+  queen_available=not balls[1]['p'] or bool(g.get('queen_pending'))
+  early=any(v==0 for v in remaining.values()) and len(leaders)==1 and all(g['members'][i]['score']+remaining[i]+(2 if queen_available else 0)<best for i in active if i!=leaders[0])
+  if early or (all(v==0 for v in remaining.values()) and not g.get('queen_pending')):
+   g.update(phase='finished',turn=None,winner=leaders,notice='Result decided — extra shots ki zaroorat nahi.');return
+ if not own and not (queen and not foul) or foul or pid not in players or len(active)<2:next_turn(g,players)
  else:place_striker(g)
+
 def public(g,players,pid):
- result=pool.public(g,players,pid);result['kind']='carrom';result['my_side']=g['members'].get(pid,{}).get('side',0)
+ result=pool.public(g,players,pid);result['kind']='carrom';result['coin_count']=g.get('coin_count',9);result['my_side']=g['members'].get(pid,{}).get('side',0)
  for item in result['members']:item['side']=g['members'][item['id']].get('side',0)
  return result
