@@ -14,8 +14,8 @@ def start(g,players):
  for i in ids:g['members'][i]['score']=0
  g.update(phase='playing',turn=ids[0],winner=[],animating=False,shots=0,teams=[0,0])
  if g['kind']=='penfight':
-  pos=[(180,130),(620,370),(620,130),(180,370)]
-  g['bodies']=[{'id':i,'x':pos[n][0],'y':pos[n][1],'r':23,'out':False,'angle':n*.9} for n,i in enumerate(ids)];g['notice']='Apna pen kheecho, chhodo aur doosron ko desk se girao!'
+  pos=[(240,200),(560,300),(560,200),(240,300)]
+  g['bodies']=[{'id':i,'x':pos[n][0],'y':pos[n][1],'r':23,'out':False,'angle':n*.9} for n,i in enumerate(ids)];g['notice']='Do sides par wall hai; khuli sides se pen girao!'
  else:
   g['mode']='penalty' if len(ids)==3 else 'match';g['bodies']=[{'id':'ball','x':400.,'y':250.,'r':13,'out':False}]
   if g['mode']=='match':
@@ -38,7 +38,7 @@ def calc(g,pid,dx,dy,power):
  bodies=[dict(x,vx=0.,vy=0.) for x in g['bodies']];chosen='ball' if g['kind']=='football' and g['mode']=='penalty' else pid
  for b in bodies:
   if b['id']==chosen:
-   speed=(150+power*7.0) if g['kind']=='penfight' else ((130+power*4.5) if g['mode']=='penalty' else (110+power*3.2))
+   speed=(70+power*3.6) if g['kind']=='penfight' else ((130+power*4.5) if g['mode']=='penalty' else (110+power*3.2))
    b['vx']=dx*speed;b['vy']=dy*speed
  frames=[];goal=None
  def frame():return [[round(b['x'],1),round(b['y'],1),bool(b['out']),round(b.get('angle',0),2)] for b in bodies]
@@ -49,7 +49,10 @@ def calc(g,pid,dx,dy,power):
    if b['out']:continue
    b['x']+=b['vx']/120;b['y']+=b['vy']/120
    if g['kind']=='penfight':
-    if b['x']<47 or b['x']>753 or b['y']<47 or b['y']>453:b.update(out=True,vx=0.,vy=0.);continue
+    if b['x']<47 or b['x']>753:b.update(out=True,vx=0.,vy=0.);continue
+    # The two long edges are rails; only the two short ends are open.
+    if b['y']<47:b['y']=47;b['vy']=abs(b['vy'])*.75
+    elif b['y']>453:b['y']=453;b['vy']=-abs(b['vy'])*.75
     b['angle']=b.get('angle',0)+(abs(b['vx'])+abs(b['vy']))*.00012
    else:
     r=b['r']
