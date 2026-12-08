@@ -29,11 +29,11 @@ def next_turn(g,players):
   if i in players:g['turn']=i;return
 
 def calculate(balls,dx,dy,power):
- balls=[dict(b,vx=0.,vy=0.) for b in balls];speed=150+power*6.5;balls[0]['vx']=dx*speed;balls[0]['vy']=dy*speed
+ balls=[dict(b,vx=0.,vy=0.) for b in balls];speed=150+power*10;balls[0]['vx']=dx*speed;balls[0]['vy']=dy*speed
  frames=[]; pocketed=[];dt=1/120
  def frame():return [[round(b['x'],1),round(b['y'],1)] if not b['p'] else None for b in balls]
  frames.append(frame())
- for step in range(900):
+ for step in range(1200):
   moving=False
   for b in balls:
    if b['p']:continue
@@ -55,7 +55,7 @@ def calculate(balls,dx,dy,power):
      impulse=-rel*.96;a['vx']-=impulse*nx;a['vy']-=impulse*ny;b['vx']+=impulse*nx;b['vy']+=impulse*ny
   for b in balls:
    if b['p']:continue
-   b['vx']*=.992;b['vy']*=.992
+   b['vx']*=.994;b['vy']*=.994
    if b['vx']**2+b['vy']**2<12:b['vx']=b['vy']=0.
    else:moving=True
   if step%6==5:frames.append(frame())

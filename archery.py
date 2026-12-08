@@ -22,7 +22,7 @@ def shoot(g,pid,x,y,power):
  if g['phase']!='playing' or g['turn']!=pid or g['animating']:return None
  if not all(type(v) in (float,int) and math.isfinite(v) for v in (x,y,power)):return None
  if not (-6<=x<=6 and -6<=y<=6 and 0<=power<=100):return None
- actual_x=x+g.get('wind',0)*.05;actual_y=y+.04+(100-power)*.002;r=math.hypot(actual_x,actual_y)
+ actual_x=x+g.get('wind',0)*.10;actual_y=y+.04+(100-power)*.002;r=math.hypot(actual_x,actual_y)
  points=10 if r<=.2 else 8 if r<=.4 else 6 if r<=.6 else 4 if r<=.8 else 2 if r<=1 else 0
  shot={'player':pid,'x':actual_x,'y':actual_y,'aim_x':x,'aim_y':y,'wind':g.get('wind',0),'points':points,'power':power,'duration':round(.5+(100-power)*.0075,3)};g['last_shot']=shot;g['members'][pid]['score']+=points;g['members'][pid]['shots'].append(points);g['animating']=True;return shot
 def public(g,players,pid):
