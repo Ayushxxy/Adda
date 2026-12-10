@@ -17,10 +17,10 @@ assert all(len(x)==50 for x in WORDS.values())
 players={}; game=None
 night={'matches':[],'names':{}}
 NIGHT_GAMES={'draw':'Draw & Guess','ludo':'Ludo','archery':'Archery','pool':'Pool','carrom':'Carrom','story':'Kahani Ki Maa Behen','ulta':'Ulta Samjhaao','halfdraw':'Aadhi Drawing','penfight':'Pen Fight','football':'Flick Football'}
-STAKES=['Main sabka beta hoon','Certified Jaldi Finisher','Bahana Specialist','Full Power, Zero Result']
+STAKES=['Main sabka beta hoon','Mohalle ka Champion','Kismat ka Maara','Shaant Shikari']
 TIE_LINES=['BKL tum gareeb hi maroge, ek game khel lo chupchaap!','Itni diversity votes mein, game kab kheloge mere laalo?','Vote bhi tie? Izzat ka postmortem toh pehle hi ho gaya.','Ek game choose kar lo bhai, viva nahi chal raha.']
-TITLES=['','Certified Jaldi Finisher','Touch Karke Bhaagne Wala','Niyat Ka Doctor','Bahana Specialist','Goti Control Expert','Full Power, Zero Result','Raat Ka Raja']
-ENTRY_LINES=['{name} andar aa gaya. Apna-apna sambhal lo.','{name} aa gaya. Izzat apni-apni zimmedari pe.','{name} ki entry ho gayi. Ab sharafat ki chhutti.','{name} aa gaya. Group ki badnaami aur badh gayi.']
+TITLES=['','Mohalle ka Champion','Bahana Mantri','Aakhri Over ka Khiladi','Kismat ka Maara','Chai pe Charcha','Shaant Shikari','Raat ka Ustaad']
+ENTRY_LINES=['{name} aa gaya! Haarne ke naye bahane taiyaar rakho.','Breaking news: {name} ne bhi aaj chain se jeene ka plan cancel kar diya.','{name} ki entry! Scoreboard ab gawah banega.','Darwaza kholo, {name} apni jeet ke jhoothe vaade leke aa gaya.','{name} aa gaya. Chai mangao, kalesh shuru karo.']
 COLORS=['#17212f','#f04770','#ff9b42','#f5c542','#36b78b','#4787eb','#9263d6','#ffffff']
 
 def clean(s): return ' '.join(str(s).split())
@@ -353,8 +353,6 @@ async def handler(req):
     if len(players)>=4:await ws.send_json({'type':'error','message':'Adda abhi full hai. Kisi ke jaane par dobara try karna.'});continue
     pid=secrets.token_hex(8);title=d.get('title','');players[pid]={'name':name,'title':title if title in TITLES else '', 'ws':ws};await ws.send_json({'type':'joined','id':pid});await update()
     line=random.choice(ENTRY_LINES).format(name=name);await broadcast({'type':'entry_announcement','text':line})
-    if game and (game.get('kind') or game.get('phase')!='drawing' or norm(game.get('word','')) not in norm(line)):
-     chat=game.setdefault('chat',[]);chat.append({'id':game.get('chat_seq',0)+1,'name':'Adda','text':line});game['chat_seq']=chat[-1]['id'];del chat[:-50];await broadcast({'type':'game_chat_message','message':chat[-1]})
     continue
    if t=='set_title':
     title=d.get('title','')

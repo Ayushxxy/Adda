@@ -60,7 +60,16 @@ def bot_shot(g,pid,level,now):
  ball=next((b for b in g['bodies'] if b['id']=='ball'),None);own=next((b for b in g['bodies'] if b['id']==pid and not b['out']),None)
  if not ball or not own:return
  team=g['members'][pid]['team'];direction=1 if team==0 else -1
- # Approach the ball on the side facing own goal; then drive towards enemy goal.
- tx=ball['x']-direction*35;ty=ball['y']+(250-ball['y'])*.1
- if (ball['x']-own['x'])*direction>0 and math.hypot(ball['x']-own['x'],ball['y']-own['y'])<75:tx=ball['x']+direction*120;ty=ball['y']+(250-ball['y'])*.3
- angle=math.atan2(ty-own['y'],tx-own['x'])+random.gauss(0,{'easy':.55,'normal':.20,'hard':.07}[level]);kick(g,pid,math.cos(angle),math.sin(angle),{'easy':55,'normal':75,'hard':90}[level],now)
+ # Plan the contact from the ball toward the opposing goal, rather than chase blindly.
+ gx=(765 if team==0 else 35)-ball['x'];gy=250-ball['y'];length=max(1.,math.hypot(gx,gy));ux,uy=gx/length,gy/length
+ ox=own['x']-ball['x'];oy=own['y']-ball['y'];behind=ox*ux+oy*uy
+ lateral=abs(ox*uy-oy*ux);distance=math.hypot(ox,oy)
+ if behind < -24 and lateral < 24 and distance < 135:
+  tx=ball['x']+ux*90;ty=ball['y']+uy*90
+ else:
+  tx=ball['x']-ux*58;ty=ball['y']-uy*58
+  # When in front, move around the ball instead of pushing it toward our own goal.
+  if behind>0 and distance<100:
+   side=1 if ox*uy-oy*ux>=0 else -1;tx=ball['x']-ux*55+uy*side*55;ty=ball['y']-uy*55-ux*side*55
+ tx=max(60,min(740,tx));ty=max(50,min(450,ty))
+ angle=math.atan2(ty-own['y'],tx-own['x'])+random.gauss(0,{'easy':.55,'normal':.20,'hard':.045}[level]);kick(g,pid,math.cos(angle),math.sin(angle),{'easy':55,'normal':75,'hard':90}[level],now)

@@ -38,7 +38,7 @@ def calc(g,pid,dx,dy,power):
  frames=[];goal=None
  def frame():return [[round(b['x'],1),round(b['y'],1),bool(b['out']),round(b.get('angle',0),2)] for b in bodies]
  frames.append(frame())
- for step in range(900):
+ for step in range(240 if g['kind']=='penfight' else 900):
   moving=False
   for b in bodies:
    if b['out']:continue
