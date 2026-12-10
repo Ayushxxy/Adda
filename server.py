@@ -10,13 +10,14 @@ import ulta
 import halfdraw
 import flick
 import football_live
+import arcade
 import math
 
 WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Fan', 'Bed', 'Chair', 'Glasses', 'Candle', 'Gift', 'Crown', 'Balloon', 'Bat', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
 assert all(len(x)==50 for x in WORDS.values())
 players={}; game=None
 night={'matches':[],'names':{}}
-NIGHT_GAMES={'draw':'Draw & Guess','ludo':'Ludo','archery':'Archery','pool':'Pool','carrom':'Carrom','story':'Kahani Ki Maa Behen','ulta':'Ulta Samjhaao','halfdraw':'Aadhi Drawing','penfight':'Pen Fight','football':'Flick Football'}
+NIGHT_GAMES={'draw':'Draw & Guess','ludo':'Ludo','archery':'Archery','pool':'Pool','carrom':'Carrom','story':'Kahani Ki Maa Behen','ulta':'Ulta Samjhaao','halfdraw':'Aadhi Drawing','penfight':'Pen Fight','football':'Flick Football','dragrace':'Neon Drag Race','slap':'Slap Arena','pingpong':'Ping Pong'}
 STAKES=['Main sabka beta hoon','Mohalle ka Champion','Kismat ka Maara','Shaant Shikari']
 TIE_LINES=['BKL tum gareeb hi maroge, ek game khel lo chupchaap!','Itni diversity votes mein, game kab kheloge mere laalo?','Vote bhi tie? Izzat ka postmortem toh pehle hi ho gaya.','Ek game choose kar lo bhai, viva nahi chal raha.']
 TITLES=['','Mohalle ka Champion','Bahana Mantri','Aakhri Over ka Khiladi','Kismat ka Maara','Chai pe Charcha','Shaant Shikari','Raat ka Ustaad']
@@ -33,8 +34,8 @@ async def broadcast(d): await asyncio.gather(*(send(p,d) for p in list(players.v
 def player_state(pid):
  p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name'],'title':q.get('penalty_title') or q.get('title',''),'bot':bool(q.get('bot')),'difficulty':q.get('difficulty','')} for i,q in players.items()],'game':None,'night_matches':len(night['matches'])}
  if not game:return result
- if game.get('kind') in ('ludo','archery','pool','carrom','story','ulta','halfdraw','penfight','football'):
-  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public,'story':story.public,'ulta':ulta.public,'halfdraw':halfdraw.public,'penfight':flick.public,'football':flick.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);result['game']['vote']=game.get('vote');result['game']['challenge']=game.get('challenge');result['game']['next_challenge']=game.get('next_challenge');result['game']['bots']=[{'id':i,'name':players[i]['name'],'difficulty':players[i]['difficulty']} for i in game['members'] if i in players and players[i].get('bot')];return result
+ if game.get('kind') in ('ludo','archery','pool','carrom','story','ulta','halfdraw','penfight','football','dragrace','slap','pingpong'):
+  result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public,'story':story.public,'ulta':ulta.public,'halfdraw':halfdraw.public,'penfight':flick.public,'football':flick.public,'dragrace':arcade.public,'slap':arcade.public,'pingpong':arcade.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);result['game']['vote']=game.get('vote');result['game']['challenge']=game.get('challenge');result['game']['next_challenge']=game.get('next_challenge');result['game']['bots']=[{'id':i,'name':players[i]['name'],'difficulty':players[i]['difficulty']} for i in game['members'] if i in players and players[i].get('bot')];return result
  g=game; active=pid in g['members']; drawer=pid==g.get('drawer'); hint=''
  if g['phase']=='drawing':
   remaining=max(0,g['deadline']-time.time()); letters=[i for i,c in enumerate(g['word']) if c.isalpha()]; amount=len(letters) if remaining<=1 else min(max(0,len(letters)-1),int(len(letters)*max(0,60-remaining)/60)); reveal=set(g['hint_order'][:amount]);hint=''.join(c if (not c.isalpha() or i in reveal) else '_' for i,c in enumerate(g['word']))
@@ -86,6 +87,7 @@ async def update():
  record_match(game)
  await asyncio.gather(*(send(p,player_state(i)) for i,p in list(players.items()) if not p.get('bot')),return_exceptions=True)
  schedule_football()
+ schedule_arcade()
  schedule_bot()
 
 
@@ -93,14 +95,36 @@ def add_lounge_bots(g,engine):
  for i,p in players.items():
   if p.get('bot'):engine.add(g,i,p['name'])
 
-BOT_GAMES=('ludo','archery','pool','carrom','penfight','football')
+BOT_GAMES=('ludo','archery','pool','carrom','penfight','football','dragrace','slap','pingpong')
 def schedule_bot():
  g=game
- if not g or g.get('kind') not in BOT_GAMES or g.get('kind')=='football' or g.get('phase')!='playing' or g.get('animating') or g.get('_bot_task'):return
+ if not g or g.get('kind') not in BOT_GAMES or g.get('kind') in ('football','dragrace','slap','pingpong') or g.get('phase')!='playing' or g.get('animating') or g.get('_bot_task'):return
  pid=g.get('turn')
  if pid not in players or not players[pid].get('bot'):return
  g['_bot_task']=True
  asyncio.create_task(run_bot(g,pid))
+
+def schedule_arcade():
+ g=game
+ if not g or g.get('kind') not in arcade.KINDS or g.get('phase')!='playing' or g.get('_arcade_task'):return
+ g['_arcade_task']=True;asyncio.create_task(arcade_clock(g))
+
+async def arcade_clock(g):
+ try:
+  last=time.monotonic();next_frame=last;next_probe=last
+  while game is g and g.get('phase')=='playing':
+   now=time.monotonic()
+   if now>=next_probe:
+    for i,p in list(players.items()):
+     if not p.get('bot'):
+      token=secrets.token_hex(4);p['_probe']=(token,now);await send(p,{'type':'latency_probe','token':token})
+    next_probe=now+2.
+   dt=min(.06,max(0.,now-last));last=now;arcade.tick(g,players,dt,now)
+   if g.get('phase')=='finished':await update();break
+   if now>=next_frame:
+    await asyncio.gather(*(send(p,{'type':'arcade_frame','game':arcade.public(g,players,i)}) for i,p in list(players.items()) if not p.get('bot')),return_exceptions=True);next_frame=now+.05
+   await asyncio.sleep(1/60)
+ finally:g['_arcade_task']=False
 
 def schedule_football():
  g=game
@@ -250,7 +274,7 @@ async def maybe_vote(g):
   for i in eligible:
    if i!=host:new['members'][i]={'name':players[i]['name'],'score':0}
   new['queue']=[(r,i) for r in range(1,3) for i in new['members']];new['challenge']=g.get('next_challenge') if (g.get('next_challenge') or {}).get('status')=='accepted' else None;game=new;await begin_turn();return
- engine={'pool':pool,'carrom':carrom,'ludo':ludo,'archery':archery,'story':story,'ulta':ulta,'halfdraw':halfdraw,'penfight':flick,'football':flick}[kind];new=engine.create(kind,host,players[host]['name']) if kind in ('penfight','football') else engine.create(host,players[host]['name'])
+ engine={'pool':pool,'carrom':carrom,'ludo':ludo,'archery':archery,'story':story,'ulta':ulta,'halfdraw':halfdraw,'penfight':flick,'football':flick,'dragrace':arcade,'slap':arcade,'pingpong':arcade}[kind];new=engine.create(kind,host,players[host]['name']) if kind in ('penfight','football','dragrace','slap','pingpong') else engine.create(host,players[host]['name'])
  for i in eligible:
   if i!=host:engine.add(new,i,players[i]['name'])
  if kind in BOT_GAMES:add_lounge_bots(new,engine)
@@ -348,6 +372,10 @@ async def handler(req):
    if not isinstance(d,dict):continue
    t=d.get('type')
    if t=='ping':await ws.send_json({'type':'pong'});continue
+   if t=='latency_reply' and pid:
+    probe=players[pid].get('_probe')
+    if probe and d.get('token')==probe[0]:players[pid]['_rtt']=min(2.,max(0.,time.monotonic()-probe[1]));players[pid].pop('_probe',None)
+    continue
    if t=='leave_adda' and pid:
     break
    if not pid:
@@ -365,7 +393,7 @@ async def handler(req):
    g=game
    if t in ('bot_add','bot_edit','bot_remove'):
     real_host=next((i for i,p in players.items() if not p.get('bot')),None)
-    allowed=(not g and pid==real_host) or (g and g.get('phase')=='lobby' and pid==g.get('host') and g.get('kind') in ('ludo','archery','pool','carrom','penfight','football'))
+    allowed=(not g and pid==real_host) or (g and g.get('phase')=='lobby' and pid==g.get('host') and g.get('kind') in ('ludo','archery','pool','carrom','penfight','football','dragrace','slap','pingpong'))
     if allowed:
      bid=d.get('id');name=d.get('name');level=d.get('difficulty')
      if t=='bot_add' and len(players)<4:
@@ -373,7 +401,7 @@ async def handler(req):
       if not g or len(g['members'])<4:
        players[bid]={'name':name,'bot':True,'difficulty':level}
        if g:
-        engine={'ludo':ludo,'archery':archery,'pool':pool,'carrom':carrom,'penfight':flick,'football':flick}[g['kind']]
+        engine={'ludo':ludo,'archery':archery,'pool':pool,'carrom':carrom,'penfight':flick,'football':flick,'dragrace':arcade,'slap':arcade,'pingpong':arcade}[g['kind']]
         if not engine.add(g,bid,name):players.pop(bid,None)
      elif isinstance(bid,str) and bid in players and players[bid].get('bot'):
       if t=='bot_remove':
@@ -427,6 +455,7 @@ async def handler(req):
      for ball in g.get('balls',[]):
       if ball.get('owner')==pid:ball['p']=True
     del g['members'][pid]
+    if kind in arcade.KINDS:g['_queue']=[i for i in g.get('_queue',[]) if i!=pid];g['_next']=[i for i in g.get('_next',[]) if i!=pid]
     if g['host']==pid:g['host']=next((i for i in g['members'] if i in players and not players[i].get('bot')),None)
     if not g['members'] or not g['host']:
      if not kind:g['generation']+=1
@@ -447,6 +476,23 @@ async def handler(req):
     if not g.get('kind') and g.get('phase')=='drawing' and g.get('word') and norm(g['word']) in norm(text):
      await send(players[pid],{'type':'chat_error','message':'Secret word chat mein mat likho! Guess box use karo.'});continue
     await append_game_chat(g,pid,text);continue
+   if t in ('create_dragrace','create_slap','create_pingpong') and not g:
+    game=arcade.create(t[7:],pid,players[pid]['name']);add_lounge_bots(game,arcade);await update();continue
+   if g and g.get('kind') in arcade.KINDS:
+    if t=='join_game':arcade.add(g,pid,players[pid]['name'])
+    elif t=='arcade_target' and g['kind']=='pingpong' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (5,11):g['target']=d['value']
+    elif t=='start' and g['phase']=='lobby' and pid==g['host']:
+     if not arcade.start(g,players):await send(players[pid],{'type':'error','message':'2 players chahiye.'})
+    elif t=='arcade_action' and g['phase']=='playing':
+     arcade.act(g,pid,d.get('action'),d.get('value'),latency=players[pid].get('_rtt',0)/2);continue
+    elif t=='leave_game' and g['phase']=='lobby' and pid in g['members']:
+     del g['members'][pid]
+     if pid==g['host']:g['host']=next((i for i in g['members'] if i in players and not players[i].get('bot')),None)
+     if not g['host']:game=None
+    elif t=='back' and g['phase']=='finished' and pid==g['host']:game=None
+    elif t=='replay' and g['phase']=='finished' and pid==g['host']:
+     g.pop('_night_recorded',None);g['vote']=None;arcade.start(g,players)
+    await update();continue
    if t in ('create_penfight','create_football') and not g:
     game=flick.create('penfight' if t=='create_penfight' else 'football',pid,players[pid]['name']);add_lounge_bots(game,flick);await update();continue
    if g and g.get('kind') in ('penfight','football'):
@@ -699,6 +745,11 @@ async def handler(req):
    if g and g.get('phase')=='finished' and g.get('vote'):
     await maybe_vote(g)
     if game is not g:await update();return ws
+   if g and g.get('kind') in arcade.KINDS:
+    if g['phase']=='lobby':g['members'].pop(pid,None)
+    if g['host']==pid:g['host']=next((i for i in g['members'] if i in players and not players[i].get('bot')),None)
+    if not g['host']:game=None
+    await update();return ws
    if g and g.get('kind') in ('penfight','football'):
     if g['phase']=='lobby' and pid in g['members']:del g['members'][pid]
     if g['host']==pid:g['host']=next((i for i in g['members'] if i in players and not players[i].get('bot')),None)
