@@ -31,7 +31,7 @@ async def send(p,d):
  except (ConnectionError,RuntimeError): pass
 async def broadcast(d): await asyncio.gather(*(send(p,d) for p in list(players.values())),return_exceptions=True)
 def player_state(pid):
- p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name'],'title':q.get('penalty_title') or q.get('title','')} for i,q in players.items()],'game':None,'night_matches':len(night['matches'])}
+ p=players[pid]; result={'type':'state','players':[{'id':i,'name':q['name'],'title':q.get('penalty_title') or q.get('title',''),'bot':bool(q.get('bot')),'difficulty':q.get('difficulty','')} for i,q in players.items()],'game':None,'night_matches':len(night['matches'])}
  if not game:return result
  if game.get('kind') in ('ludo','archery','pool','carrom','story','ulta','halfdraw','penfight','football'):
   result['game']=({'ludo':ludo.public,'archery':archery.public,'pool':pool.public,'carrom':carrom.public,'story':story.public,'ulta':ulta.public,'halfdraw':halfdraw.public,'penfight':flick.public,'football':flick.public}[game['kind']])(game,players,pid);result['game']['chat']=game.get('chat',[]);result['game']['vote']=game.get('vote');result['game']['challenge']=game.get('challenge');result['game']['next_challenge']=game.get('next_challenge');result['game']['bots']=[{'id':i,'name':players[i]['name'],'difficulty':players[i]['difficulty']} for i in game['members'] if i in players and players[i].get('bot')];return result
@@ -83,14 +83,15 @@ def night_summary():
  return {'scores':sorted([v for v in scores.values() if v['played']],key=lambda v:(-v['wins'],-v['ties'],v['name'].casefold())),'matches':len(night['matches']),'recent':night['matches'][-8:]}
 
 async def update():
- # Virtual players only exist for the current game and never receive websocket messages.
- for i,p in list(players.items()):
-  if p.get('bot') and (not game or i not in game['members']):players.pop(i,None)
  record_match(game)
  await asyncio.gather(*(send(p,player_state(i)) for i,p in list(players.items()) if not p.get('bot')),return_exceptions=True)
  schedule_football()
  schedule_bot()
 
+
+def add_lounge_bots(g,engine):
+ for i,p in players.items():
+  if p.get('bot'):engine.add(g,i,p['name'])
 
 BOT_GAMES=('ludo','archery','pool','carrom','penfight','football')
 def schedule_bot():
@@ -123,9 +124,11 @@ async def football_clock(g):
      goal=football_live.step(g,elapsed/steps)
      if goal is not None:break
     if goal is not None:
-     g['teams'][goal]+=1;g['notice']=('Blue' if goal==0 else 'Red')+' team ka GOAL! ⚽'
+     await broadcast({'type':'football_goal','team':goal});g['teams'][goal]+=1;g['notice']=('Blue' if goal==0 else 'Red')+' team ka GOAL! ⚽'
      if g['teams'][goal]>=g['target']:
-      g.update(phase='finished',turn=None,winner=[i for i in active if g['members'][i].get('team')==goal]);await update();break
+      g['_reset_until']=now+1.2;await asyncio.sleep(.8)
+      if game is g and g.get('phase')=='playing':g.update(phase='finished',turn=None,winner=[i for i in active if g['members'][i].get('team')==goal]);await update()
+      break
      football_live.reset_positions(g);g['_reset_until']=now+1.0;await update()
    if now>=next_frame:
     await broadcast({'type':'football_frame','bodies':[{k:b[k] for k in ('id','x','y','r','out')} for b in g['bodies']],'teams':g['teams'][:],'notice':g['notice']});next_frame=now+.05
@@ -250,6 +253,7 @@ async def maybe_vote(g):
  engine={'pool':pool,'carrom':carrom,'ludo':ludo,'archery':archery,'story':story,'ulta':ulta,'halfdraw':halfdraw,'penfight':flick,'football':flick}[kind];new=engine.create(kind,host,players[host]['name']) if kind in ('penfight','football') else engine.create(host,players[host]['name'])
  for i in eligible:
   if i!=host:engine.add(new,i,players[i]['name'])
+ if kind in BOT_GAMES:add_lounge_bots(new,engine)
  new['challenge']=g.get('next_challenge') if (g.get('next_challenge') or {}).get('status')=='accepted' else None
  if not engine.start(new,players):return
  game=new
@@ -359,17 +363,26 @@ async def handler(req):
     if isinstance(title,str) and title in TITLES:players[pid]['title']=title;await update()
     continue
    g=game
-   if g and t in ('bot_add','bot_edit','bot_remove'):
-    if g.get('phase')=='lobby' and pid==g.get('host') and g.get('kind') in ('ludo','archery','pool','carrom','penfight','football'):
+   if t in ('bot_add','bot_edit','bot_remove'):
+    real_host=next((i for i,p in players.items() if not p.get('bot')),None)
+    allowed=(not g and pid==real_host) or (g and g.get('phase')=='lobby' and pid==g.get('host') and g.get('kind') in ('ludo','archery','pool','carrom','penfight','football'))
+    if allowed:
      bid=d.get('id');name=d.get('name');level=d.get('difficulty')
-     if t=='bot_add' and len(players)<4 and len(g['members'])<4:
+     if t=='bot_add' and len(players)<4:
       bid='bot-'+secrets.token_hex(6);name=clean(name)[:18] if isinstance(name,str) else '';level=level if level in ('easy','normal','hard') else 'normal';name=name or 'Bot '+str(1+sum(p.get('bot',False) for p in players.values()))
-      engine={'ludo':ludo,'archery':archery,'pool':pool,'carrom':carrom,'penfight':flick,'football':flick}[g['kind']]
-      if engine.add(g,bid,name):players[bid]={'name':name,'bot':True,'difficulty':level}
-     elif isinstance(bid,str) and bid in g['members'] and bid in players and players[bid].get('bot'):
-      if t=='bot_remove':del g['members'][bid];del players[bid]
+      if not g or len(g['members'])<4:
+       players[bid]={'name':name,'bot':True,'difficulty':level}
+       if g:
+        engine={'ludo':ludo,'archery':archery,'pool':pool,'carrom':carrom,'penfight':flick,'football':flick}[g['kind']]
+        if not engine.add(g,bid,name):players.pop(bid,None)
+     elif isinstance(bid,str) and bid in players and players[bid].get('bot'):
+      if t=='bot_remove':
+       if g:g['members'].pop(bid,None)
+       del players[bid]
       else:
-       if isinstance(name,str) and clean(name):players[bid]['name']=g['members'][bid]['name']=clean(name)[:18]
+       if isinstance(name,str) and clean(name):
+        players[bid]['name']=clean(name)[:18]
+        if g and bid in g['members']:g['members'][bid]['name']=players[bid]['name']
        if level in ('easy','normal','hard'):players[bid]['difficulty']=level
     await update();continue
    if t=='end_night':
@@ -435,7 +448,7 @@ async def handler(req):
      await send(players[pid],{'type':'chat_error','message':'Secret word chat mein mat likho! Guess box use karo.'});continue
     await append_game_chat(g,pid,text);continue
    if t in ('create_penfight','create_football') and not g:
-    game=flick.create('penfight' if t=='create_penfight' else 'football',pid,players[pid]['name']);await update();continue
+    game=flick.create('penfight' if t=='create_penfight' else 'football',pid,players[pid]['name']);add_lounge_bots(game,flick);await update();continue
    if g and g.get('kind') in ('penfight','football'):
     if t=='join_game':flick.add(g,pid,players[pid]['name'])
     elif t=='football_target' and g['kind']=='football' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,4,8):g['target']=d['value']
@@ -532,9 +545,9 @@ async def handler(req):
      if story.start(g,players):asyncio.create_task(story_clock(g))
     await update();continue
    if t=='create_pool' and not g:
-    game=pool.create(pid,players[pid]['name']);await update();continue
+    game=pool.create(pid,players[pid]['name']);add_lounge_bots(game,pool);await update();continue
    if t=='create_carrom' and not g:
-    game=carrom.create(pid,players[pid]['name']);await update();continue
+    game=carrom.create(pid,players[pid]['name']);add_lounge_bots(game,carrom);await update();continue
    if g and g.get('kind') in ('pool','carrom'):
     engine=pool if g['kind']=='pool' else carrom
     if t=='join_game':engine.add(g,pid,players[pid]['name'])
@@ -570,7 +583,7 @@ async def handler(req):
      if len(g['members'])>=2:engine.start(g,players)
     await update();continue
    if t=='create_archery' and not g:
-    game=archery.create(pid,players[pid]['name']);await update();continue
+    game=archery.create(pid,players[pid]['name']);add_lounge_bots(game,archery);await update();continue
    if g and g.get('kind')=='archery':
     if t=='join_game':archery.add(g,pid,players[pid]['name'])
     elif t=='archery_rounds' and g['phase']=='lobby' and pid==g['host'] and type(d.get('value')) is int and d['value'] in (2,3,4,8):g['total_rounds']=d['value']
@@ -597,7 +610,7 @@ async def handler(req):
      if len(g['members'])>=2:archery.start(g,players)
     await update();continue
    if t=='create_ludo' and not g:
-    game=ludo.create(pid,players[pid]['name']);await update();continue
+    game=ludo.create(pid,players[pid]['name']);add_lounge_bots(game,ludo);await update();continue
    if g and g.get('kind')=='ludo':
     if t=='join_game':ludo.add(g,pid,players[pid]['name'])
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
