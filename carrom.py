@@ -105,44 +105,64 @@ def respot(balls,coin):
  return False
 
 def apply(g,pid,balls,pocketed,players):
- g['balls']=balls;foul=0 in pocketed;own=0;credited=[];old_pending=g.get('queen_pending')
+ # Adda house rules: queen requires an own-colour coin on the NEXT shot.
+ # This is deliberately not a full ICF implementation (2–4 colours and
+ # configurable coin count are Adda-specific).
+ g['balls']=balls;foul=0 in pocketed;old_pending=g.get('queen_pending');queen=1 in pocketed
+ member=g['members'][pid];own=0;returned_last=False
  for ball in balls[2:]:
   if ball.get('owner') not in g['members']:ball['p']=True
+ # Score legal pocketed coins; on striker foul return shooter's coins from this shot.
  for n in pocketed:
   if n<2 or n>=len(balls):continue
   ball=balls[n];owner=ball.get('owner')
   if owner not in g['members']:continue
-  member=g['members'][owner]
-  if member.get('due',0)>0:
-   member['due']-=1;respot(balls,ball)
+  m=g['members'][owner]
+  if (foul and owner==pid) or m.get('due',0)>0:
+   if m.get('due',0)>0 and not (foul and owner==pid):m['due']-=1
+   respot(balls,ball)
   else:
-   member['score']+=1;credited.append(owner)
+   m['score']+=1
    if owner==pid:own+=1
- queen=1 in pocketed
- if old_pending==pid:
-  if own and not foul:g['queen_owner']=pid;g['members'][pid]['score']+=2
-  else:respot(balls,balls[1])
-  g['queen_pending']=None
- if queen:
-  if own and not foul:g['queen_owner']=pid;g['members'][pid]['score']+=2;g['queen_pending']=None
-  elif not foul:g['queen_pending']=pid
-  else:respot(balls,balls[1]);g['queen_pending']=None
  if foul:
-  member=g['members'][pid];previous=[b for b in balls[2:] if b.get('owner')==pid and b['p']]
+  previous=[b for b in balls[2:] if b.get('owner')==pid and b['p']]
   if previous:
    if respot(balls,previous[-1]):member['score']=max(0,member['score']-1)
   else:member['due']=member.get('due',0)+1
+ if old_pending==pid:
+  if own and not foul:g['queen_owner']=pid;member['score']+=2
+  else:respot(balls,balls[1])
+  g['queen_pending']=None
+ if queen:
+  if foul:respot(balls,balls[1]);g['queen_pending']=None
+  else:g['queen_pending']=pid;g['queen_owner']=None
+ # No player may run out of cover pieces while the queen is unconfirmed.
+ if not g.get('queen_owner'):
+  for owner in g['members']:
+   coins=[b for b in balls[2:] if b.get('owner')==owner]
+   if not coins or any(not b['p'] for b in coins):continue
+   candidates=[balls[n] for n in pocketed if n>=2 and n<len(balls) and balls[n].get('owner')==owner and balls[n]['p']]
+   if not candidates:continue
+   coin=candidates[-1]
+   if respot(balls,coin):
+    g['members'][owner]['score']=max(0,g['members'][owner]['score']-1)
+    if owner==pid:own=max(0,own-1)
+    returned_last=True
  active=[i for i in g['members'] if i in players]
- g['notice']=g['members'][pid]['name']+(' · Striker foul: goti wapas.' if foul else ' · Queen cover karo!' if g.get('queen_pending')==pid else ' · Apni goti: extra turn!' if own else ' · Turn over.')
- remaining={i:sum(not b['p'] and b.get('owner')==i for b in balls[2:]) for i in active}
- if len(active)>=2:
-  best=max(g['members'][i]['score'] for i in active);leaders=[i for i in active if g['members'][i]['score']==best]
-  # End only if a colour has cleared and no other player can catch the unique leader.
-  queen_available=not balls[1]['p'] or bool(g.get('queen_pending'))
-  early=any(v==0 for v in remaining.values()) and len(leaders)==1 and all(g['members'][i]['score']+remaining[i]+(2 if queen_available else 0)<best for i in active if i!=leaders[0])
-  if early or (all(v==0 for v in remaining.values()) and not g.get('queen_pending')):
-   g.update(phase='finished',turn=None,winner=leaders,notice='Result decided — extra shots ki zaroorat nahi.');return
- if not own and not (queen and not foul) or foul or pid not in players or len(active)<2:next_turn(g,players)
+ if g.get('queen_owner') and len(active)>=2:
+  cleared=[i for i in active if not any(not b['p'] and b.get('owner')==i for b in balls[2:])]
+  if cleared:
+   g.update(phase='finished',turn=None,winner=cleared,notice='Colour clear aur queen covered — game complete!');return
+ name=member['name']
+ if foul:msg='Striker foul: goti wapas.'
+ elif g.get('queen_pending')==pid:msg='Queen pocket! Agle shot mein apni goti se cover karo.'
+ elif returned_last:msg='Pehle queen daalo, phir last goti. Last goti wapas.'
+ elif old_pending==pid and g.get('queen_owner')==pid:msg='Queen covered!'
+ elif old_pending==pid:msg='Cover miss — queen wapas.'
+ elif own:msg='Apni goti: extra turn!'
+ else:msg='Turn over.'
+ g['notice']=name+' · '+msg
+ if (not own and not (queen and not foul)) or foul or pid not in players or len(active)<2:next_turn(g,players)
  else:place_striker(g)
 
 def public(g,players,pid):

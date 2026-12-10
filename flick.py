@@ -17,13 +17,8 @@ def start(g,players):
   pos=[(240,200),(560,300),(560,200),(240,300)]
   g['bodies']=[{'id':i,'x':pos[n][0],'y':pos[n][1],'r':23,'out':False,'angle':n*.9} for n,i in enumerate(ids)];g['notice']='Do sides par wall hai; khuli sides se pen girao!'
  else:
-  g['mode']='penalty' if len(ids)==3 else 'match';g['bodies']=[{'id':'ball','x':400.,'y':250.,'r':13,'out':False}]
-  if g['mode']=='match':
-   pos=[(200,250),(600,250),(230,340),(570,160)]
-   for n,i in enumerate(ids):g['members'][i]['team']=n%2;g['bodies'].append({'id':i,'x':pos[n][0],'y':pos[n][1],'r':25,'out':False})
-  else:
-   g['bodies'][0].update(x=265.,y=250.);g['bodies'].append({'id':'keeper','x':680.,'y':250.,'r':27,'out':False})
-  g['notice']='3 players: penalty challenge · '+str(g['target'])+' goals ka target.' if g['mode']=='penalty' else 'Apni disc flick karo, ball ko goal tak pahunchao!'
+  import football_live
+  football_live.start(g,ids)
  return True
 def next_turn(g,players):
  ids=list(g['members']);active=[i for i in ids if i in players and (g['kind']!='penfight' or any(b['id']==i and not b['out'] for b in g['bodies']))]

@@ -9,6 +9,7 @@ import story
 import ulta
 import halfdraw
 import flick
+import football_live
 import math
 
 WORDS={'easy': ['Apple', 'Banana', 'Mango', 'Watermelon', 'Pizza', 'Burger', 'Cake', 'Ice Cream', 'Samosa', 'Egg', 'Carrot', 'Coconut', 'Sun', 'Moon', 'Star', 'Cloud', 'Rainbow', 'Tree', 'Flower', 'Mountain', 'Fish', 'Cat', 'Dog', 'Elephant', 'Butterfly', 'Bird', 'Snake', 'Rabbit', 'House', 'Car', 'Bus', 'Train', 'Bicycle', 'Boat', 'Airplane', 'Rocket', 'Umbrella', 'Key', 'Lock', 'Clock', 'Phone', 'Camera', 'Television', 'Headphones', 'Guitar', 'Book', 'Pencil', 'Scissors', 'Ball', 'Kite'], 'hard': ['Volcano', 'Robot', 'Helicopter', 'Telescope', 'Lighthouse', 'Penguin', 'Octopus', 'Dinosaur', 'Pirate', 'Astronaut', 'Castle', 'Dragon', 'Turtle', 'Peacock', 'Monkey', 'Crab', 'Giraffe', 'Shark', 'Owl', 'Spider', 'Dolphin', 'Kangaroo', 'Camel', 'Lion', 'Bee', 'Ant', 'Crocodile', 'Jellyfish', 'Pineapple', 'Popcorn', 'Cupcake', 'Sandwich', 'Toothbrush', 'Backpack', 'Laptop', 'Microphone', 'Keyboard', 'Printer', 'Alarm Clock', 'Suitcase', 'Fan', 'Bed', 'Chair', 'Glasses', 'Candle', 'Gift', 'Crown', 'Balloon', 'Bat', 'Light Bulb'], 'very hard': ['Traffic Jam', 'Time Machine', 'Solar System', 'Roller Coaster', 'Haunted House', 'Flying Carpet', 'Space Station', 'Black Hole', 'Shooting Star', 'Tug of War', 'Hide and Seek', 'School Bus', 'Birthday Party', 'Magic Wand', 'Treasure Map', 'Video Call', 'Selfie Stick', 'Wedding Cake', 'Rain Dance', 'Superhero', 'Ghost Train', 'Hot Air Balloon', 'Ice Skating', 'Tennis Match', 'Cricket Match', 'Fishing Boat', 'Sand Castle', 'Jungle Safari', 'Space Suit', 'Alien Invasion', 'Sleeping Beauty', 'Broken Heart', 'Rock Paper Scissors', 'Traffic Police', 'Monkey King', 'Flying Saucer', 'Mountain Climber', 'Underwater City', 'Fire Breathing Dragon', 'Lost Key', 'Power Cut', 'Gold Medal', 'Pirate Ship', 'Water Gun', 'School Picnic', 'Ghost Hunter', 'Robot Dance', 'Magic Show', 'Tea Party', 'Rainy Day']}
@@ -87,30 +88,97 @@ async def update():
   if p.get('bot') and (not game or i not in game['members']):players.pop(i,None)
  record_match(game)
  await asyncio.gather(*(send(p,player_state(i)) for i,p in list(players.items()) if not p.get('bot')),return_exceptions=True)
+ schedule_football()
  schedule_bot()
 
 
 BOT_GAMES=('ludo','archery','pool','carrom','penfight','football')
 def schedule_bot():
  g=game
- if not g or g.get('kind') not in BOT_GAMES or g.get('phase')!='playing' or g.get('animating') or g.get('_bot_task'):return
+ if not g or g.get('kind') not in BOT_GAMES or g.get('kind')=='football' or g.get('phase')!='playing' or g.get('animating') or g.get('_bot_task'):return
  pid=g.get('turn')
  if pid not in players or not players[pid].get('bot'):return
  g['_bot_task']=True
  asyncio.create_task(run_bot(g,pid))
 
+def schedule_football():
+ g=game
+ if not g or g.get('kind')!='football' or g.get('phase')!='playing' or g.get('mode')!='live' or g.get('_football_task'):return
+ g['_football_task']=True;asyncio.create_task(football_clock(g))
+
+async def football_clock(g):
+ try:
+  last=time.monotonic();next_frame=last
+  while game is g and g.get('phase')=='playing' and g.get('mode')=='live':
+   now=time.monotonic();elapsed=min(.06,max(0.,now-last));last=now
+   active=[i for i in g['members'] if i in players]
+   teams={g['members'][i].get('team') for i in active}
+   if len(active)<2 or len(teams)<2:
+    g.update(phase='finished',turn=None,winner=active if len(teams)==1 else [],notice='Game ended: not enough players on both teams.');await update();break
+   if now>=g.get('_reset_until',0):
+    for pid in active:
+     if players[pid].get('bot'):football_live.bot_shot(g,pid,players[pid]['difficulty'],now)
+    steps=max(1,math.ceil(elapsed/(1/90)));goal=None
+    for _ in range(steps):
+     goal=football_live.step(g,elapsed/steps)
+     if goal is not None:break
+    if goal is not None:
+     g['teams'][goal]+=1;g['notice']=('Blue' if goal==0 else 'Red')+' team ka GOAL! ⚽'
+     if g['teams'][goal]>=g['target']:
+      g.update(phase='finished',turn=None,winner=[i for i in active if g['members'][i].get('team')==goal]);await update();break
+     football_live.reset_positions(g);g['_reset_until']=now+1.0;await update()
+   if now>=next_frame:
+    await broadcast({'type':'football_frame','bodies':[{k:b[k] for k in ('id','x','y','r','out')} for b in g['bodies']],'teams':g['teams'][:],'notice':g['notice']});next_frame=now+.05
+   await asyncio.sleep(1/60)
+ finally:g['_football_task']=False
+
 def bot_direction(g,pid,level):
- kind=g['kind'];spread={'easy':.55,'normal':.25,'hard':.09}[level]
+ kind=g['kind'];spread={'easy':.50,'normal':.12,'hard':.025}[level]
  if kind in ('pool','carrom'):
-  balls=g['balls'];cue=balls[0];targets=[b for b in balls[1:] if not b['p'] and (kind!='carrom' or b.get('owner')==pid)]
+  balls=g['balls'];cue=balls[0]
+  targets=[b for b in balls[1:] if not b['p'] and (kind!='carrom' or b.get('owner')==pid)]
+  if kind=='carrom' and not g.get('queen_owner') and not g.get('queen_pending') and len(targets)<=2 and not balls[1]['p']:targets=[balls[1]]
   if not targets:targets=[b for b in balls[1:] if not b['p']]
   if not targets:return 0.,-1.,60
-  target=min(targets,key=lambda b:(b['x']-cue['x'])**2+(b['y']-cue['y'])**2)
-  dx,dy=target['x']-cue['x'],target['y']-cue['y'];power= {'easy':55,'normal':75,'hard':90}[level]
+  if level=='easy':
+   target=random.choice(targets);dx,dy=target['x']-cue['x'],target['y']-cue['y'];power=55
+  else:
+   pockets=pool.POCKETS if kind=='pool' else carrom.POCKETS
+   radius=pool.R if kind=='pool' else carrom.R;cue_r=radius if kind=='pool' else carrom.STRIKER_R
+   def clearance(x1,y1,x2,y2,ignored,limit):
+    dx=x2-x1;dy=y2-y1;d2=dx*dx+dy*dy
+    if d2<1:return 0
+    blocks=0
+    for o in balls:
+     if o['p'] or o['n'] in ignored:continue
+     t=max(0.,min(1.,((o['x']-x1)*dx+(o['y']-y1)*dy)/d2));qx=x1+t*dx;qy=y1+t*dy
+     if (o['x']-qx)**2+(o['y']-qy)**2<limit**2:blocks+=1
+    return blocks
+   candidates=[]
+   for target in targets:
+    for px,py in pockets:
+     tx=px-target['x'];ty=py-target['y'];d=math.hypot(tx,ty)
+     if d<1:continue
+     ux,uy=tx/d,ty/d;gx=target['x']-ux*(radius+cue_r);gy=target['y']-uy*(radius+cue_r)
+     if not (25<gx<(800 if kind=='pool' else 600)-25 and 25<gy<(400 if kind=='pool' else 600)-25):continue
+     qx,qy=gx-cue['x'],gy-cue['y'];travel=math.hypot(qx,qy)
+     if travel<1 or (qx*ux+qy*uy)/travel<.2:continue
+     obstacles=clearance(cue['x'],cue['y'],gx,gy,{0,target['n']},radius+cue_r+1)+clearance(target['x'],target['y'],px,py,{0,target['n']},radius*2+1)
+     quality=obstacles*1000+travel*.5+d*.4-(qx*ux+qy*uy)/travel*80
+     candidates.append((quality,qx,qy,travel+d))
+   if candidates:
+    candidates.sort(key=lambda v:v[0]);candidates=candidates[:min(len(candidates),3 if level=='normal' else 1)];_,dx,dy,distance=random.choice(candidates);power=max(38,min(95,round(42+distance*.09)))
+   else:
+    target=min(targets,key=lambda b:(b['x']-cue['x'])**2+(b['y']-cue['y'])**2);dx,dy=target['x']-cue['x'],target['y']-cue['y'];power=70
  elif kind=='penfight':
   own=next((b for b in g['bodies'] if b['id']==pid and not b['out']),None);targets=[b for b in g['bodies'] if b['id']!=pid and not b['out']]
   if not own or not targets:return 1.,0.,40
-  target=min(targets,key=lambda b:(b['x']-own['x'])**2+(b['y']-own['y'])**2);dx,dy=target['x']-own['x'],target['y']-own['y'];power= {'easy':45,'normal':65,'hard':85}[level]
+  target=min(targets,key=lambda b:(b['x']-own['x'])**2+(b['y']-own['y'])**2)
+  if level=='easy':dx,dy=target['x']-own['x'],target['y']-own['y']
+  else:
+   # Aim for a contact point behind the opponent relative to the nearer open edge.
+   edge=1 if target['x']>400 else -1;dx,dy=target['x']-edge*20-own['x'],target['y']-own['y']
+  power= {'easy':45,'normal':65,'hard':85}[level]
  else:
   ball=next(b for b in g['bodies'] if b['id']=='ball')
   if g['mode']=='penalty':dx,dy=765-ball['x'],250-ball['y']
@@ -311,7 +379,7 @@ async def handler(req):
     record_match(g);summary=night_summary()
     if not summary['matches']:await send(players[pid],{'type':'night_error','message':'Pehle kam se kam ek match khel lo.'});continue
     game=None;night['matches'].clear();night['names'].clear();await broadcast({'type':'night_summary','summary':summary});await update();continue
-   if g and g['phase']=='finished' and t=='open_vote' and pid in g['members']:
+   if g and g['phase']=='finished' and t=='open_vote' and pid in g['members'] and sum(i in players and not players[i].get('bot') for i in g['members'])>=2:
     if not g.get('vote'):g['vote']={'votes':{},'order':[],'message':'Sabke votes ka intezaar hai...'}
     await update();continue
    if g and g['phase']=='finished' and t=='vote_game' and pid in g['members'] and g.get('vote'):
@@ -376,6 +444,8 @@ async def handler(req):
     elif t=='choose_pen' and g['kind']=='penfight' and g['phase']=='lobby' and pid in g['members'] and type(d.get('value')) is int and 0<=d['value']<len(flick.PENS):g['members'][pid]['pen']=d['value']
     elif t=='start' and g['phase']=='lobby' and pid==g['host']:
      if not flick.start(g,players):await send(players[pid],{'type':'error','message':'2 players chahiye.'})
+    elif t=='flick_shot' and g['kind']=='football' and g['phase']=='playing':
+     football_live.kick(g,pid,d.get('dx'),d.get('dy'),d.get('power'))
     elif t=='flick_shot' and g['phase']=='playing' and pid==g['turn'] and not g['animating']:
      dx,dy,power=d.get('dx'),d.get('dy'),d.get('power')
      if not all(type(v) in (float,int) and math.isfinite(v) for v in (dx,dy,power)):continue
